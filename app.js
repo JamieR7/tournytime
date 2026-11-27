@@ -2,6 +2,7 @@ const state = {
   title: "PE TOURNAMENT",
   numTeams: 8, // Supports 4 to 12 teams
   format: "groups", // 'groups' | 'roundrobin'
+  includeSemiFinals: false, // Cross-over 1st vs 2nd semis when format === 'groups'
   timingMode: "finish", // 'finish' | 'manual'
   startTimeMode: "now", // 'now' | 'custom'
   customStartTime: "10:00",
@@ -22,14 +23,19 @@ const state = {
   currentRoundIndex: 0,
   gameDurationSec: 240,
   timeLeftSec: 240,
-  roundFullDurationSec: 240, // Tracks whether the current round has already started ticking
-  targetFinishTimestampMs: null, // Locked-in real-world target finish timestamp
+  roundFullDurationSec: 240,
+  targetFinishTimestampMs: null,
   timerRunning: false,
   inIntermission: false,
   intermissionLeftSec: 10,
+  inWarmUp: false,
+  warmUpTargetMs: null,
+  warmUpLeftSec: 0,
+  warmUpOneMinWarned: false,
   autoAdvance: true,
   timerInterval: null,
-  darkMode: true
+  darkMode: true,
+  pushUpClickCount: 0
 };
 
 const FUN_PE_NAMES = [
@@ -38,7 +44,35 @@ const FUN_PE_NAMES = [
   "Lausanne Lions", "Nyon Ninjas", "Valais Vikings", "Bern Broncos"
 ];
 
+const PUSH_UP_MESSAGES = [
+  {
+    emoji: "💪😂",
+    text: "Did somebody tell you to push that? Do your 10 push ups and never trust them again without thinking twice!"
+  },
+  {
+    emoji: "📸💪",
+    text: "Caught in 4K! Drop and give me 10 — and don't always do what a button tells you!"
+  },
+  {
+    emoji: "🫡🔥",
+    text: "You pressed it AGAIN?! That's 20 push ups now. Bold strategy."
+  },
+  {
+    emoji: "📣🏋️",
+    text: "The horn definitely works. Your arms are about to work too. Off you go — 10 push ups!"
+  },
+  {
+    emoji: "🐱💪",
+    text: "Curiosity didn't kill the cat, it just gave it a really strong upper body. 10 push ups!"
+  },
+  {
+    emoji: "👀⚡",
+    text: "Still testing? At this point you're just volunteering for extra fitness. Drop for 10!"
+  }
+];
+
 let audioCtx = null;
+let pendingCoachAction = null;
 
 function ensureAudioContext() {
   if (!audioCtx) {
@@ -107,6 +141,33 @@ function playStartWhistle() {
     osc.start(now);
     osc.stop(now + 0.45);
   } catch (e) {}
+}
+
+// Cheeky Coach Check Modal
+function requestCoachConfirmation(actionDescription, onConfirm) {
+  pendingCoachAction = onConfirm;
+  const sub = document.getElementById("coachModalSub");
+  if (sub) {
+    sub.textContent = actionDescription || "Hands off the tournament controls unless you’ve got a whistle!";
+  }
+  document.getElementById("coachModal").classList.remove("hidden");
+}
+
+function closeCoachModal() {
+  pendingCoachAction = null;
+  document.getElementById("coachModal").classList.add("hidden");
+}
+
+function showPushUpModal() {
+  const item = PUSH_UP_MESSAGES[state.pushUpClickCount % PUSH_UP_MESSAGES.length];
+  state.pushUpClickCount += 1;
+  document.getElementById("pushUpModalEmoji").textContent = item.emoji;
+  document.getElementById("pushUpModalText").textContent = item.text;
+  document.getElementById("pushUpModal").classList.remove("hidden");
+}
+
+function closePushUpModal() {
+  document.getElementById("pushUpModal").classList.add("hidden");
 }
 
 function getSanitizedActiveTeams() {
@@ -192,7 +253,8 @@ function buildTournamentSchedule() {
       scoreA: 0,
       scoreB: 0,
       completed: false,
-      edited: false
+      edited: false,
+      goldenPointWinner: null
     }));
     allRounds = packMatchesIntoRounds(rawPairings, numCourts);
   } else {
@@ -210,7 +272,8 @@ function buildTournamentSchedule() {
         scoreA: 0,
         scoreB: 0,
         completed: false,
-        edited: false
+        edited: false,
+        goldenPointWinner: null
       }))
     );
 
@@ -224,7 +287,8 @@ function buildTournamentSchedule() {
         scoreA: 0,
         scoreB: 0,
         completed: false,
-        edited: false
+        edited: false,
+        goldenPointWinner: null
       }))
     );
 
@@ -253,31 +317,147 @@ function buildTournamentSchedule() {
     };
     const ordinal = (n) => (n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
 
-    const finalsMatches = [];
-    for (let r = maxCommonRank; r >= 1; r--) {
-      const defaultA = `${ordinal(r)} Group A`;
-      const defaultB = `${ordinal(r)} Group B`;
+    if (state.includeSemiFinals && maxCommonRank >= 2) {
+      // Cross-over Semi-Finals: 1st A vs 2nd B, 1st B vs 2nd A
+      const semiMatches = [
+        {
+          id: matchIdCounter++,
+          stage: "SEMI-FINALS",
+          groupLabel: "Semi-Final 1",
+          semiId: "SF1",
+          placeholderA: { group: "A", rank: 1, defaultLabel: "1st Group A" },
+          placeholderB: { group: "B", rank: 2, defaultLabel: "2nd Group B" },
+          teamA: "1st Group A",
+          teamB: "2nd Group B",
+          scoreA: 0,
+          scoreB: 0,
+          completed: false,
+          edited: false,
+          isSemi: true,
+          isKnockout: true,
+          goldenPointWinner: null
+        },
+        {
+          id: matchIdCounter++,
+          stage: "SEMI-FINALS",
+          groupLabel: "Semi-Final 2",
+          semiId: "SF2",
+          placeholderA: { group: "B", rank: 1, defaultLabel: "1st Group B" },
+          placeholderB: { group: "A", rank: 2, defaultLabel: "2nd Group A" },
+          teamA: "1st Group B",
+          teamB: "2nd Group A",
+          scoreA: 0,
+          scoreB: 0,
+          completed: false,
+          edited: false,
+          isSemi: true,
+          isKnockout: true,
+          goldenPointWinner: null
+        }
+      ];
+
+      const semiRounds = [];
+      for (let i = 0; i < semiMatches.length; i += numCourts) {
+        semiRounds.push(semiMatches.slice(i, i + numCourts));
+      }
+
+      // Lower placement playoffs (5th/6th, 7th/8th, etc.) + Bronze + Grand Final
+      const finalsMatches = [];
+      for (let r = maxCommonRank; r >= 3; r--) {
+        const defaultA = `${ordinal(r)} Group A`;
+        const defaultB = `${ordinal(r)} Group B`;
+        finalsMatches.push({
+          id: matchIdCounter++,
+          stage: "FINALS",
+          groupLabel: placementLabels[r] || `Rank ${r} Playoff`,
+          placementRank: r,
+          placeholderA: { group: "A", rank: r, defaultLabel: defaultA },
+          placeholderB: { group: "B", rank: r, defaultLabel: defaultB },
+          teamA: defaultA,
+          teamB: defaultB,
+          scoreA: 0,
+          scoreB: 0,
+          completed: false,
+          edited: false,
+          isFinal: true,
+          isKnockout: true,
+          goldenPointWinner: null
+        });
+      }
+
+      // Bronze Final (Loser SF1 vs Loser SF2)
       finalsMatches.push({
         id: matchIdCounter++,
         stage: "FINALS",
-        groupLabel: placementLabels[r] || `Rank ${r} Playoff`,
-        placeholderA: { group: "A", rank: r, defaultLabel: defaultA },
-        placeholderB: { group: "B", rank: r, defaultLabel: defaultB },
-        teamA: defaultA,
-        teamB: defaultB,
+        groupLabel: "Bronze Final (3rd/4th)",
+        placementRank: 2,
+        fromSemis: "losers",
+        teamA: "Loser SF1",
+        teamB: "Loser SF2",
         scoreA: 0,
         scoreB: 0,
         completed: false,
         edited: false,
-        isFinal: true
+        isFinal: true,
+        isKnockout: true,
+        goldenPointWinner: null
       });
-    }
 
-    const finalsRounds = [];
-    for (let i = 0; i < finalsMatches.length; i += numCourts) {
-      finalsRounds.push(finalsMatches.slice(i, i + numCourts));
+      // Grand Final (Winner SF1 vs Winner SF2)
+      finalsMatches.push({
+        id: matchIdCounter++,
+        stage: "FINALS",
+        groupLabel: "🏆 GRAND FINAL (1st/2nd)",
+        placementRank: 1,
+        fromSemis: "winners",
+        teamA: "Winner SF1",
+        teamB: "Winner SF2",
+        scoreA: 0,
+        scoreB: 0,
+        completed: false,
+        edited: false,
+        isFinal: true,
+        isKnockout: true,
+        goldenPointWinner: null
+      });
+
+      const finalsRounds = [];
+      for (let i = 0; i < finalsMatches.length; i += numCourts) {
+        finalsRounds.push(finalsMatches.slice(i, i + numCourts));
+      }
+
+      allRounds = [...groupRounds, ...semiRounds, ...finalsRounds];
+    } else {
+      // Direct Placement Finals (no Semis)
+      const finalsMatches = [];
+      for (let r = maxCommonRank; r >= 1; r--) {
+        const defaultA = `${ordinal(r)} Group A`;
+        const defaultB = `${ordinal(r)} Group B`;
+        finalsMatches.push({
+          id: matchIdCounter++,
+          stage: "FINALS",
+          groupLabel: placementLabels[r] || `Rank ${r} Playoff`,
+          placementRank: r,
+          placeholderA: { group: "A", rank: r, defaultLabel: defaultA },
+          placeholderB: { group: "B", rank: r, defaultLabel: defaultB },
+          teamA: defaultA,
+          teamB: defaultB,
+          scoreA: 0,
+          scoreB: 0,
+          completed: false,
+          edited: false,
+          isFinal: true,
+          isKnockout: true,
+          goldenPointWinner: null
+        });
+      }
+
+      const finalsRounds = [];
+      for (let i = 0; i < finalsMatches.length; i += numCourts) {
+        finalsRounds.push(finalsMatches.slice(i, i + numCourts));
+      }
+      allRounds = [...groupRounds, ...finalsRounds];
     }
-    allRounds = [...groupRounds, ...finalsRounds];
   }
 
   allRounds.forEach((rnd, rIdx) => {
@@ -290,7 +470,16 @@ function buildTournamentSchedule() {
   return allRounds;
 }
 
-function computeGroupStandings(teamList, groupFilterLabel = null) {
+function getMatchWinnerAndLoser(m) {
+  if (!m) return { winner: null, loser: null };
+  if (m.scoreA > m.scoreB) return { winner: m.teamA, loser: m.teamB };
+  if (m.scoreB > m.scoreA) return { winner: m.teamB, loser: m.teamA };
+  if (m.goldenPointWinner === "A") return { winner: m.teamA, loser: m.teamB };
+  if (m.goldenPointWinner === "B") return { winner: m.teamB, loser: m.teamA };
+  return { winner: null, loser: null };
+}
+
+function computeGroupStandings(teamList, groupFilterLabel = null, includeKnockouts = false) {
   const stats = {};
   teamList.forEach((t) => {
     stats[t] = { team: t, P: 0, W: 0, D: 0, L: 0, GF: 0, GA: 0, GD: 0, Pts: 0 };
@@ -298,14 +487,15 @@ function computeGroupStandings(teamList, groupFilterLabel = null) {
 
   state.rounds.forEach((rnd, rIdx) => {
     rnd.forEach((m) => {
-      if (m.isFinal) return;
+      if (!includeKnockouts && (m.isFinal || m.isSemi)) return;
       if (groupFilterLabel && m.groupLabel !== groupFilterLabel) return;
       const isPlayed =
         m.completed ||
         m.edited ||
-        rIdx < state.currentRoundIndex ||
+        (!state.inWarmUp && rIdx < state.currentRoundIndex) ||
         m.scoreA > 0 ||
-        m.scoreB > 0;
+        m.scoreB > 0 ||
+        m.goldenPointWinner !== null;
       if (!isPlayed) return;
 
       const stA = stats[m.teamA];
@@ -321,11 +511,11 @@ function computeGroupStandings(teamList, groupFilterLabel = null) {
       stA.GD = stA.GF - stA.GA;
       stB.GD = stB.GF - stB.GA;
 
-      if (m.scoreA > m.scoreB) {
+      if (m.scoreA > m.scoreB || (m.scoreA === m.scoreB && m.goldenPointWinner === "A")) {
         stA.W += 1;
         stA.Pts += 3;
         stB.L += 1;
-      } else if (m.scoreB > m.scoreA) {
+      } else if (m.scoreB > m.scoreA || (m.scoreA === m.scoreB && m.goldenPointWinner === "B")) {
         stB.W += 1;
         stB.Pts += 3;
         stA.L += 1;
@@ -359,25 +549,61 @@ function updateFinalsSeedingIfReady() {
   const anyGroupAPlayed = standingsA.some((s) => s.P > 0);
   const anyGroupBPlayed = standingsB.some((s) => s.P > 0);
 
+  let sf1Match = null;
+  let sf2Match = null;
+
   state.rounds.forEach((rnd) => {
     rnd.forEach((m) => {
-      if (m.isFinal && m.placeholderA && m.placeholderB) {
+      if ((m.isFinal || m.isSemi) && m.placeholderA && m.placeholderB) {
+        const stListA = m.placeholderA.group === "A" ? standingsA : standingsB;
+        const stListB = m.placeholderB.group === "A" ? standingsA : standingsB;
+        const playedA = m.placeholderA.group === "A" ? anyGroupAPlayed : anyGroupBPlayed;
+        const playedB = m.placeholderB.group === "A" ? anyGroupAPlayed : anyGroupBPlayed;
+
         const rankA = m.placeholderA.rank - 1;
         const rankB = m.placeholderB.rank - 1;
+
         m.teamA =
-          anyGroupAPlayed && standingsA[rankA]
-            ? standingsA[rankA].team
+          playedA && stListA[rankA]
+            ? stListA[rankA].team
             : m.placeholderA.defaultLabel;
         m.teamB =
-          anyGroupBPlayed && standingsB[rankB]
-            ? standingsB[rankB].team
+          playedB && stListB[rankB]
+            ? stListB[rankB].team
             : m.placeholderB.defaultLabel;
       }
+      if (m.semiId === "SF1") sf1Match = m;
+      if (m.semiId === "SF2") sf2Match = m;
     });
   });
+
+  // Seed Bronze & Grand Final from Semi-Finals
+  if (sf1Match || sf2Match) {
+    const sf1Res = getMatchWinnerAndLoser(sf1Match);
+    const sf2Res = getMatchWinnerAndLoser(sf2Match);
+
+    state.rounds.forEach((rnd) => {
+      rnd.forEach((m) => {
+        if (m.fromSemis === "winners") {
+          m.teamA = sf1Res.winner || "Winner SF1";
+          m.teamB = sf2Res.winner || "Winner SF2";
+        } else if (m.fromSemis === "losers") {
+          m.teamA = sf1Res.loser || "Loser SF1";
+          m.teamB = sf2Res.loser || "Loser SF2";
+        }
+      });
+    });
+  }
 }
 
-// Computes the locked-in Date timestamp for the desired finish time
+function getCustomStartTimestampMs() {
+  if (state.startTimeMode !== "custom" || !state.customStartTime) return null;
+  const [sh, sm] = state.customStartTime.split(":").map(Number);
+  if (isNaN(sh) || isNaN(sm)) return null;
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), sh, sm, 0, 0).getTime();
+}
+
 function computeTargetFinishTimestampMs() {
   const now = new Date();
   let startSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
@@ -396,22 +622,12 @@ function computeTargetFinishTimestampMs() {
   if (diffSec <= 0) diffSec += 24 * 3600;
 
   if (state.startTimeMode === "custom" && state.customStartTime) {
-    const [sh, sm] = state.customStartTime.split(":").map(Number);
-    const customStartDate = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-      sh || 0,
-      sm || 0,
-      0,
-      0
-    );
-    return customStartDate.getTime() + diffSec * 1000;
+    const customMs = getCustomStartTimestampMs();
+    if (customMs !== null) return customMs + diffSec * 1000;
   }
   return now.getTime() + diffSec * 1000;
 }
 
-// Used for Setup Preview and initial Round 1 calculation
 function calculateGameDurationSeconds(numRounds) {
   if (numRounds <= 0) return 240;
 
@@ -446,7 +662,6 @@ function calculateGameDurationSeconds(numRounds) {
   return Math.floor(availablePlaySeconds / numRounds);
 }
 
-// Dynamically recalculates gameDurationSec for remaining rounds so pauses/delays are absorbed
 function recalculateFutureGameDuration(includeCurrentRound = true) {
   if (state.timingMode !== "finish" || !state.targetFinishTimestampMs) return;
 
@@ -456,11 +671,10 @@ function recalculateFutureGameDuration(includeCurrentRound = true) {
 
   if (roundsToFit <= 0) return;
 
-  const nowMs = Date.now();
-  let remainingWindowSec = Math.floor((state.targetFinishTimestampMs - nowMs) / 1000);
+  const baseMs = state.inWarmUp && state.warmUpTargetMs ? state.warmUpTargetMs : Date.now();
+  let remainingWindowSec = Math.floor((state.targetFinishTimestampMs - baseMs) / 1000);
 
   if (!includeCurrentRound) {
-    // Subtract whatever time is left in the currently active round/intermission
     const currentRem = state.inIntermission
       ? state.intermissionLeftSec
       : state.timeLeftSec + (futureRoundsCount > 0 ? state.intermissionSeconds : 0);
@@ -484,9 +698,13 @@ function formatMMSS(totalSec) {
 }
 
 function getExpectedFinishTimeString() {
+  if (state.inWarmUp && state.targetFinishTimestampMs) {
+    const d = new Date(state.targetFinishTimestampMs);
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} (${formatMMSS(state.gameDurationSec)}/game)`;
+  }
+
   const remainingFutureRounds = Math.max(0, state.rounds.length - state.currentRoundIndex - 1);
 
-  // Preview what future rounds will be adjusted to if timingMode === 'finish'
   let projectedFutureGameSec = state.gameDurationSec;
   if (state.timingMode === "finish" && state.targetFinishTimestampMs && remainingFutureRounds > 0) {
     const currentRem = state.inIntermission
@@ -525,6 +743,11 @@ function initSetupDefaults() {
   state.desiredFinishTime = `${String(future.getHours()).padStart(2, "0")}:${String(future.getMinutes()).padStart(2, "0")}`;
   const finishInput = document.getElementById("desiredFinishTimeInput");
   if (finishInput) finishInput.value = state.desiredFinishTime;
+
+  const warmUpDefault = new Date(Date.now() + 5 * 60 * 1000);
+  state.customStartTime = `${String(warmUpDefault.getHours()).padStart(2, "0")}:${String(warmUpDefault.getMinutes()).padStart(2, "0")}`;
+  const customInput = document.getElementById("customStartTimeInput");
+  if (customInput) customInput.value = state.customStartTime;
 }
 
 function renderSetupView() {
@@ -542,11 +765,15 @@ function renderSetupView() {
   const countB = state.numTeams - countA;
   const groupDesc = document.getElementById("groupFormatDesc");
   if (groupDesc) {
+    const finalsTxt = state.includeSemiFinals ? "Semi-Finals + Finals" : "Placement Finals";
     groupDesc.textContent =
       countA === countB
-        ? `2 Groups of ${countA} + Placement Finals`
-        : `Group A (${countA}) & Group B (${countB}) + Top ${countB} Finals`;
+        ? `2 Groups of ${countA} + ${finalsTxt}`
+        : `Group A (${countA}) & Group B (${countB}) + ${finalsTxt}`;
   }
+
+  document.getElementById("semiFinalsOptionBox").classList.toggle("hidden", state.format !== "groups");
+  document.getElementById("includeSemiFinalsCheckbox").checked = state.includeSemiFinals;
 
   document.querySelectorAll(".format-btn").forEach((btn) => {
     const fmt = btn.getAttribute("data-format");
@@ -650,9 +877,15 @@ function renderArenaView() {
   const stageLabel = currentRound[0] ? currentRound[0].stage : "TOURNAMENT";
 
   document.getElementById("headerTitle").textContent = state.title || "PE TOURNAMENT";
-  const roundText = `ROUND ${state.currentRoundIndex + 1} / ${totalRounds} (${stageLabel})`;
+
+  const roundText = state.inWarmUp
+    ? `WARM-UP • ROUND 1 STARTS AT ${state.customStartTime}`
+    : `ROUND ${state.currentRoundIndex + 1} / ${totalRounds} (${stageLabel})`;
+
   document.getElementById("livePhaseBadge").textContent = roundText;
-  document.getElementById("roundBottomLabel").textContent = roundText;
+  document.getElementById("roundBottomLabel").textContent = state.inWarmUp
+    ? `WARM-UP (NEXT: ROUND 1 / ${totalRounds})`
+    : roundText;
   document.getElementById("expectedFinishLabel").textContent = `Expected Finish: ${getExpectedFinishTimeString()}`;
 
   const autoAdvLabel = document.getElementById("autoAdvanceLabelText");
@@ -660,29 +893,67 @@ function renderArenaView() {
     autoAdvLabel.textContent = `Auto-Advance on Timer End (${state.intermissionSeconds}s Score View)`;
   }
 
-  document.getElementById("mainTimerDisplay").textContent = formatMMSS(state.timeLeftSec);
-  document.getElementById("playPauseIcon").textContent = state.timerRunning ? "⏸" : "▶";
-  document.getElementById("playPauseText").textContent = state.timerRunning ? "PAUSE" : "START";
+  const displaySec = state.inWarmUp ? state.warmUpLeftSec : state.timeLeftSec;
+  document.getElementById("mainTimerDisplay").textContent = formatMMSS(displaySec);
 
+  // Toggle Warm-Up vs Regular Timer Controls
+  const playPauseBtn = document.getElementById("playPauseBtn");
+  const skipWarmUpBtn = document.getElementById("skipWarmUpBtn");
+  const resetTimerBtn = document.getElementById("resetTimerBtn");
+  const warmUpBanner = document.getElementById("warmUpBanner");
   const intermissionBanner = document.getElementById("intermissionBanner");
   const timerCard = document.getElementById("timerCard");
-  if (state.inIntermission) {
-    intermissionBanner.classList.remove("hidden");
-    document.getElementById("intermissionCountdown").textContent = state.intermissionLeftSec;
-    timerCard.classList.add("intermission-glow", "border-gold-500");
-  } else {
+
+  timerCard.classList.remove("intermission-glow", "warmup-alert-glow", "border-gold-500", "border-crimson-500");
+
+  if (state.inWarmUp) {
+    playPauseBtn.classList.add("hidden");
+    resetTimerBtn.classList.add("hidden");
+    skipWarmUpBtn.classList.remove("hidden");
+    warmUpBanner.classList.remove("hidden");
     intermissionBanner.classList.add("hidden");
-    timerCard.classList.remove("intermission-glow", "border-gold-500");
+    document.getElementById("warmUpStartTimeLabel").textContent = state.customStartTime;
+
+    const wuTitle = document.getElementById("warmUpBannerTitle");
+    const wuSub = document.getElementById("warmUpBannerSub");
+    if (state.warmUpLeftSec <= 60) {
+      warmUpBanner.className = "my-2 p-3 rounded-2xl bg-crimson-500/25 border-2 border-crimson-500 text-white";
+      wuTitle.textContent = "📣 1 MINUTE TO GO — GO TO YOUR COURTS!";
+      wuSub.textContent = "Get into position! Round 1 whistle blows at 00:00.";
+      timerCard.classList.add("warmup-alert-glow", "border-crimson-500");
+    } else {
+      warmUpBanner.className = "my-2 p-3 rounded-2xl bg-navy-800/70 border-2 border-gold-500/70 text-gold-400";
+      wuTitle.textContent = "🔥 WARM-UP COUNTDOWN";
+      wuSub.innerHTML = `Check your Round 1 court below. Tournament starts automatically at <span class="text-gold-400 underline">${state.customStartTime}</span>!`;
+      timerCard.classList.add("border-gold-500");
+    }
+  } else {
+    playPauseBtn.classList.remove("hidden");
+    resetTimerBtn.classList.remove("hidden");
+    skipWarmUpBtn.classList.add("hidden");
+    warmUpBanner.classList.add("hidden");
+
+    document.getElementById("playPauseIcon").textContent = state.timerRunning ? "⏸" : "▶";
+    document.getElementById("playPauseText").textContent = state.timerRunning ? "PAUSE" : "START";
+
+    if (state.inIntermission) {
+      intermissionBanner.classList.remove("hidden");
+      document.getElementById("intermissionCountdown").textContent = state.intermissionLeftSec;
+      timerCard.classList.add("intermission-glow", "border-gold-500");
+    } else {
+      intermissionBanner.classList.add("hidden");
+    }
   }
 
-  document.getElementById("prevRoundBtn").disabled = state.currentRoundIndex <= 0;
+  document.getElementById("prevRoundBtn").disabled = state.inWarmUp || state.currentRoundIndex <= 0;
   const nextBtnText = document.getElementById("nextRoundBtnText");
-  nextBtnText.textContent =
-    state.currentRoundIndex >= totalRounds - 1
-      ? "FINISH TOURNAMENT"
-      : state.inIntermission
-      ? "SKIP WAIT & START NEXT ROUND"
-      : "NEXT ROUND";
+  nextBtnText.textContent = state.inWarmUp
+    ? "SKIP WARM-UP & START ROUND 1"
+    : state.currentRoundIndex >= totalRounds - 1
+    ? "🏆 FINISH & VIEW RESULTS"
+    : state.inIntermission
+    ? "SKIP WAIT & START NEXT ROUND"
+    : "NEXT ROUND";
 
   const courtsGrid = document.getElementById("courtsGrid");
   courtsGrid.innerHTML = "";
@@ -722,6 +993,42 @@ function renderArenaView() {
            </div>`
         : `<div class="mt-6 pt-4 border-t border-slate-800 text-xs font-bold text-slate-500 uppercase tracking-wider">Final Scheduled Match on ${courtName}</div>`;
 
+      // Golden Point Tie-Breaker UI for drawn Knockout matches (Semis & Finals)
+      let goldenPointHTML = "";
+      if (match.isKnockout && match.scoreA === match.scoreB && !state.inWarmUp) {
+        const aSelected = match.goldenPointWinner === "A";
+        const bSelected = match.goldenPointWinner === "B";
+        goldenPointHTML = `
+          <div class="mt-5 p-3.5 rounded-2xl bg-navy-950/90 border-2 border-gold-500/60 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-black uppercase tracking-widest text-gold-400">⚡ Scores Level — Golden Point Winner</span>
+              ${match.goldenPointWinner ? `<span class="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-gold-500/20 text-gold-400">Decided</span>` : ""}
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <button type="button" data-gp-match="${match.id}" data-gp-side="A"
+                class="gp-btn rounded-xl border-2 px-3 py-2 text-xs font-black uppercase tracking-wider truncate transition ${
+                  aSelected
+                    ? "border-gold-500 bg-gold-500 text-navy-950 shadow-md"
+                    : "border-slate-700 bg-navy-900 text-slate-200 hover:border-gold-500"
+                }">
+                ${aSelected ? "⚡ " : ""}${match.teamA}
+              </button>
+              <button type="button" data-gp-match="${match.id}" data-gp-side="B"
+                class="gp-btn rounded-xl border-2 px-3 py-2 text-xs font-black uppercase tracking-wider truncate transition ${
+                  bSelected
+                    ? "border-gold-500 bg-gold-500 text-navy-950 shadow-md"
+                    : "border-slate-700 bg-navy-900 text-slate-200 hover:border-gold-500"
+                }">
+                ${bSelected ? "⚡ " : ""}${match.teamB}
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      const gpBadgeA = match.goldenPointWinner === "A" ? `<span class="ml-2 text-xs font-black px-2 py-0.5 rounded bg-gold-500 text-navy-950">⚡ GP</span>` : "";
+      const gpBadgeB = match.goldenPointWinner === "B" ? `<span class="ml-2 text-xs font-black px-2 py-0.5 rounded bg-gold-500 text-navy-950">⚡ GP</span>` : "";
+
       card.innerHTML = `
         <div>
           <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-5">
@@ -731,7 +1038,7 @@ function renderArenaView() {
 
           <div class="space-y-5">
             <div class="flex items-center justify-between gap-3">
-              <span class="text-xl sm:text-2xl font-black text-white truncate">${match.teamA}</span>
+              <span class="text-xl sm:text-2xl font-black text-white truncate flex items-center">${match.teamA}${gpBadgeA}</span>
               <div class="flex items-center gap-3 shrink-0">
                 <button type="button" data-match-id="${match.id}" data-team="A" data-delta="-1"
                   class="score-btn w-11 h-11 rounded-xl border-2 border-slate-600 hover:border-gold-500 bg-navy-950 text-xl font-black text-slate-200 flex items-center justify-center transition active:scale-95">−</button>
@@ -742,7 +1049,7 @@ function renderArenaView() {
             </div>
 
             <div class="flex items-center justify-between gap-3">
-              <span class="text-xl sm:text-2xl font-black text-white truncate">${match.teamB}</span>
+              <span class="text-xl sm:text-2xl font-black text-white truncate flex items-center">${match.teamB}${gpBadgeB}</span>
               <div class="flex items-center gap-3 shrink-0">
                 <button type="button" data-match-id="${match.id}" data-team="B" data-delta="-1"
                   class="score-btn w-11 h-11 rounded-xl border-2 border-slate-600 hover:border-gold-500 bg-navy-950 text-xl font-black text-slate-200 flex items-center justify-center transition active:scale-95">−</button>
@@ -752,6 +1059,8 @@ function renderArenaView() {
               </div>
             </div>
           </div>
+
+          ${goldenPointHTML}
         </div>
         ${upNextHTML}
       `;
@@ -770,6 +1079,14 @@ function renderArenaView() {
       adjustMatchScore(mId, side, delta);
     });
   });
+
+  document.querySelectorAll(".gp-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mId = parseInt(btn.getAttribute("data-gp-match"), 10);
+      const side = btn.getAttribute("data-gp-side");
+      setGoldenPointWinner(mId, side);
+    });
+  });
 }
 
 function adjustMatchScore(matchId, side, delta) {
@@ -778,10 +1095,24 @@ function adjustMatchScore(matchId, side, delta) {
       if (m.id === matchId) {
         if (side === "A") m.scoreA = Math.max(0, m.scoreA + delta);
         else m.scoreB = Math.max(0, m.scoreB + delta);
+        if (m.scoreA !== m.scoreB) m.goldenPointWinner = null;
         m.edited = m.scoreA > 0 || m.scoreB > 0;
       }
     });
   });
+  renderArenaView();
+}
+
+function setGoldenPointWinner(matchId, side) {
+  state.rounds.forEach((rnd) => {
+    rnd.forEach((m) => {
+      if (m.id === matchId) {
+        m.goldenPointWinner = m.goldenPointWinner === side ? null : side;
+        m.edited = true;
+      }
+    });
+  });
+  playCountdownPip(1046, 0.14);
   renderArenaView();
 }
 
@@ -791,7 +1122,7 @@ function renderFixturesList() {
 
   let lastStage = "";
   state.rounds.forEach((rnd, rIdx) => {
-    const isCurrentRound = rIdx === state.currentRoundIndex;
+    const isCurrentRound = !state.inWarmUp && rIdx === state.currentRoundIndex;
 
     rnd.forEach((m) => {
       if (m.stage !== lastStage) {
@@ -801,6 +1132,9 @@ function renderFixturesList() {
         divider.textContent = m.stage;
         container.appendChild(divider);
       }
+
+      const gpA = m.goldenPointWinner === "A" ? " ⚡" : "";
+      const gpB = m.goldenPointWinner === "B" ? "⚡ " : "";
 
       const row = document.createElement("div");
       row.className = `flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-xs transition ${
@@ -815,7 +1149,7 @@ function renderFixturesList() {
           <span class="text-[11px] text-slate-400 truncate">${m.groupLabel}</span>
         </div>
         <div class="flex-1 flex items-center justify-end gap-2 truncate">
-          <span class="truncate font-bold">${m.teamA}</span>
+          <span class="truncate font-bold">${m.teamA}${gpA}</span>
           <div class="flex flex-col leading-none">
             <button type="button" data-match-id="${m.id}" data-team="A" data-delta="1" class="score-btn text-[10px] hover:text-gold-400">▲</button>
             <button type="button" data-match-id="${m.id}" data-team="A" data-delta="-1" class="score-btn text-[10px] hover:text-gold-400">▼</button>
@@ -831,7 +1165,7 @@ function renderFixturesList() {
             <button type="button" data-match-id="${m.id}" data-team="B" data-delta="1" class="score-btn text-[10px] hover:text-gold-400">▲</button>
             <button type="button" data-match-id="${m.id}" data-team="B" data-delta="-1" class="score-btn text-[10px] hover:text-gold-400">▼</button>
           </div>
-          <span class="truncate font-bold">${m.teamB}</span>
+          <span class="truncate font-bold">${gpB}${m.teamB}</span>
         </div>
       `;
       container.appendChild(row);
@@ -903,9 +1237,178 @@ function renderStandingsTables() {
   }
 }
 
+// Compute Final Rankings & Render Results Page
+function computeFinalRankings() {
+  const activeTeams = getSanitizedActiveTeams();
+  const overallStats = computeGroupStandings(activeTeams, null, true);
+  const statsByTeam = {};
+  overallStats.forEach((s) => (statsByTeam[s.team] = s));
+
+  if (state.format === "roundrobin") {
+    return overallStats;
+  }
+
+  // Group Stage + Finals: order by placement finals (Grand Final -> Bronze -> 5th -> etc.)
+  const placedTeams = [];
+  const addTeam = (name) => {
+    if (name && statsByTeam[name] && !placedTeams.includes(name)) {
+      placedTeams.push(name);
+    }
+  };
+
+  const finalMatches = [];
+  state.rounds.forEach((rnd) => {
+    rnd.forEach((m) => {
+      if (m.isFinal) finalMatches.push(m);
+    });
+  });
+
+  // Sort finals by placementRank ascending (1 = Grand Final, 2 = Bronze, 3 = 5th, ...)
+  finalMatches.sort((a, b) => (a.placementRank || 99) - (b.placementRank || 99));
+
+  finalMatches.forEach((m) => {
+    const { winner, loser } = getMatchWinnerAndLoser(m);
+    if (winner && loser) {
+      addTeam(winner);
+      addTeam(loser);
+    } else {
+      // Fallback if tied/unplayed: sort the two teams by overall stats
+      const sA = statsByTeam[m.teamA];
+      const sB = statsByTeam[m.teamB];
+      if (sA && sB) {
+        const order = [sA, sB].sort((a, b) => b.Pts - a.Pts || b.GD - a.GD || b.GF - a.GF);
+        addTeam(order[0].team);
+        addTeam(order[1].team);
+      } else {
+        addTeam(m.teamA);
+        addTeam(m.teamB);
+      }
+    }
+  });
+
+  // Append any remaining teams (e.g., odd team out in 5/7/9/11 team formats) in overall stats order
+  overallStats.forEach((s) => addTeam(s.team));
+
+  return placedTeams.map((t) => statsByTeam[t]);
+}
+
+function renderResultsView() {
+  updateFinalsSeedingIfReady();
+  const rankings = computeFinalRankings();
+
+  document.getElementById("resultsTournamentTitle").textContent = state.title || "PE TOURNAMENT";
+
+  // Build Podium (2nd | 1st | 3rd on desktop)
+  const first = rankings[0];
+  const second = rankings[1];
+  const third = rankings[2];
+
+  const podiumCard = (entry, medal, label, borderCls, heightCls, orderCls) => {
+    if (!entry) return "";
+    return `
+      <div class="${orderCls} rounded-3xl border-2 ${borderCls} bg-navy-950/90 p-5 flex flex-col justify-between shadow-xl ${heightCls}">
+        <div class="text-4xl mb-2">${medal}</div>
+        <div>
+          <div class="text-xs font-black uppercase tracking-widest text-slate-400">${label}</div>
+          <div class="text-xl sm:text-2xl font-black text-white mt-1 break-words">${entry.team}</div>
+        </div>
+        <div class="mt-3 pt-2.5 border-t border-slate-800 text-xs font-bold text-slate-300">
+          ${entry.W}W • ${entry.D}D • ${entry.L}L &nbsp;|&nbsp; GF: ${entry.GF}
+        </div>
+      </div>
+    `;
+  };
+
+  document.getElementById("podiumContainer").innerHTML =
+    podiumCard(second, "🥈", "2nd Place", "border-slate-400/70", "md:min-h-[205px]", "order-2 md:order-1") +
+    podiumCard(first, "🥇", "Champions", "border-gold-500 ring-2 ring-gold-500/30", "md:min-h-[240px]", "order-1 md:order-2") +
+    podiumCard(third, "🥉", "3rd Place", "border-amber-700/80", "md:min-h-[185px]", "order-3 md:order-3");
+
+  // Compute Tournament Stats
+  let totalGoals = 0;
+  let matchesPlayed = 0;
+  state.rounds.forEach((rnd) => {
+    rnd.forEach((m) => {
+      if (m.completed || m.edited || m.scoreA > 0 || m.scoreB > 0 || m.goldenPointWinner) {
+        matchesPlayed += 1;
+        totalGoals += m.scoreA + m.scoreB;
+      }
+    });
+  });
+
+  const topScorer = [...rankings].sort((a, b) => b.GF - a.GF)[0];
+  const playedTeams = rankings.filter((r) => r.P > 0);
+  const tightestDef = playedTeams.length
+    ? [...playedTeams].sort((a, b) => a.GA - b.GA || b.P - a.P)[0]
+    : rankings[0];
+
+  const statBox = (icon, label, value, sub) => `
+    <div class="rounded-2xl border border-slate-800 bg-navy-950/80 p-4 text-center">
+      <div class="text-2xl">${icon}</div>
+      <div class="text-[11px] font-black uppercase tracking-widest text-slate-400 mt-1">${label}</div>
+      <div class="text-lg font-black text-gold-400 mt-0.5 truncate">${value}</div>
+      <div class="text-xs font-bold text-slate-300">${sub}</div>
+    </div>
+  `;
+
+  document.getElementById("tournamentStatsContainer").innerHTML =
+    statBox("🔥", "Top Attack", topScorer ? topScorer.team : "—", topScorer ? `${topScorer.GF} scored` : "") +
+    statBox("🛡️", "Tightest Defence", tightestDef ? tightestDef.team : "—", tightestDef ? `${tightestDef.GA} conceded` : "") +
+    statBox("🎯", "Total Points", totalGoals, "across all courts") +
+    statBox("🏟️", "Matches Played", matchesPlayed, `${state.rounds.length} rounds`);
+
+  document.getElementById("finalRankingsContainer").innerHTML = createStandingsTableHTML(
+    "FINAL TOURNAMENT RANKINGS",
+    rankings
+  );
+}
+
+function finishWarmUpAndStartRound1() {
+  state.inWarmUp = false;
+  state.warmUpTargetMs = null;
+  state.warmUpLeftSec = 0;
+  state.currentRoundIndex = 0;
+  state.inIntermission = false;
+
+  if (state.timingMode === "finish") {
+    recalculateFutureGameDuration(true);
+  } else {
+    state.gameDurationSec = calculateGameDurationSeconds(state.rounds.length);
+  }
+
+  state.timeLeftSec = state.gameDurationSec;
+  state.roundFullDurationSec = state.gameDurationSec;
+  state.timerRunning = true;
+
+  playStartWhistle();
+  renderArenaView();
+}
+
 function startTimerLoop() {
   if (state.timerInterval) clearInterval(state.timerInterval);
   state.timerInterval = setInterval(() => {
+    if (state.inWarmUp && state.warmUpTargetMs) {
+      const secsLeft = Math.max(0, Math.ceil((state.warmUpTargetMs - Date.now()) / 1000));
+      state.warmUpLeftSec = secsLeft;
+
+      // 1-minute warning blast!
+      if (secsLeft <= 60 && secsLeft > 0 && !state.warmUpOneMinWarned) {
+        state.warmUpOneMinWarned = true;
+        playArenaBuzzer();
+      }
+
+      if (secsLeft > 0 && secsLeft <= 3) {
+        playCountdownPip(880, 0.1);
+      }
+
+      if (secsLeft <= 0) {
+        finishWarmUpAndStartRound1();
+      } else {
+        renderArenaView();
+      }
+      return;
+    }
+
     if (!state.timerRunning) return;
 
     if (!state.inIntermission) {
@@ -956,7 +1459,6 @@ function advanceToRound(targetIndex, autoStartClock = false) {
   state.currentRoundIndex = targetIndex;
   state.inIntermission = false;
 
-  // Dynamically recalculate duration for this round + all remaining rounds based on current clock
   recalculateFutureGameDuration(true);
 
   state.timeLeftSec = state.gameDurationSec;
@@ -967,10 +1469,43 @@ function advanceToRound(targetIndex, autoStartClock = false) {
   renderArenaView();
 }
 
+function openResultsPage() {
+  if (state.rounds[state.currentRoundIndex]) {
+    state.rounds[state.currentRoundIndex].forEach((m) => (m.completed = true));
+  }
+  state.timerRunning = false;
+  state.inIntermission = false;
+  state.inWarmUp = false;
+  playArenaBuzzer();
+
+  document.getElementById("arenaView").classList.add("hidden");
+  document.getElementById("resultsView").classList.remove("hidden");
+  renderResultsView();
+}
+
+// Browser warning if trying to close/refresh during a live tournament
+window.addEventListener("beforeunload", (e) => {
+  if (state.inProgress) {
+    e.preventDefault();
+    e.returnValue = "End tournament? Current scores and progress will be lost.";
+  }
+});
+
 document.addEventListener("DOMContentLoaded", () => {
   initSetupDefaults();
   renderSetupView();
   startTimerLoop();
+
+  // Coach Modal Buttons
+  document.getElementById("coachModalNoBtn").addEventListener("click", closeCoachModal);
+  document.getElementById("coachModalYesBtn").addEventListener("click", () => {
+    const fn = pendingCoachAction;
+    closeCoachModal();
+    if (typeof fn === "function") fn();
+  });
+
+  // Push-Up Modal Button
+  document.getElementById("pushUpModalCloseBtn").addEventListener("click", closePushUpModal);
 
   document.getElementById("tournamentTitleInput").addEventListener("input", (e) => {
     state.title = e.target.value;
@@ -989,6 +1524,11 @@ document.addEventListener("DOMContentLoaded", () => {
       state.format = btn.getAttribute("data-format");
       renderSetupView();
     });
+  });
+
+  document.getElementById("includeSemiFinalsCheckbox").addEventListener("change", (e) => {
+    state.includeSemiFinals = e.target.checked;
+    renderSetupView();
   });
 
   document.querySelectorAll(".timing-mode-btn").forEach((btn) => {
@@ -1060,87 +1600,165 @@ document.addEventListener("DOMContentLoaded", () => {
       state.timingMode === "finish" ? computeTargetFinishTimestampMs() : null;
     state.currentRoundIndex = 0;
     state.inIntermission = false;
+    state.inProgress = true;
 
-    if (state.timingMode === "finish") {
-      recalculateFutureGameDuration(true);
-    } else {
+    // Check if Custom Start Time is in the future -> enter Warm-Up Countdown
+    const customStartMs =
+      state.timingMode === "finish" && state.startTimeMode === "custom"
+        ? getCustomStartTimestampMs()
+        : null;
+
+    if (customStartMs && customStartMs > Date.now() + 2000) {
+      state.inWarmUp = true;
+      state.warmUpTargetMs = customStartMs;
+      state.warmUpLeftSec = Math.ceil((customStartMs - Date.now()) / 1000);
+      state.warmUpOneMinWarned = state.warmUpLeftSec <= 60;
       state.gameDurationSec = calculateGameDurationSeconds(state.rounds.length);
+      state.timeLeftSec = state.gameDurationSec;
+      state.roundFullDurationSec = state.gameDurationSec;
+      state.timerRunning = false;
+    } else {
+      state.inWarmUp = false;
+      state.warmUpTargetMs = null;
+      if (state.timingMode === "finish") {
+        recalculateFutureGameDuration(true);
+      } else {
+        state.gameDurationSec = calculateGameDurationSeconds(state.rounds.length);
+      }
+      state.timeLeftSec = state.gameDurationSec;
+      state.roundFullDurationSec = state.gameDurationSec;
+      state.timerRunning = true;
+      playStartWhistle();
     }
 
-    state.timeLeftSec = state.gameDurationSec;
-    state.roundFullDurationSec = state.gameDurationSec;
-    state.timerRunning = true;
-
     document.getElementById("setupView").classList.add("hidden");
+    document.getElementById("resultsView").classList.add("hidden");
     document.getElementById("arenaView").classList.remove("hidden");
     document.getElementById("setupToggleBtn").classList.remove("hidden");
 
-    playStartWhistle();
     renderArenaView();
   });
 
+  // Guarded Control Buttons ("Oi oi, are you a coach?")
   document.getElementById("setupToggleBtn").addEventListener("click", () => {
-    state.timerRunning = false;
-    state.inIntermission = false;
-    document.getElementById("arenaView").classList.add("hidden");
-    document.getElementById("setupView").classList.remove("hidden");
-    renderSetupView();
+    requestCoachConfirmation(
+      "End tournament and return to Setup? Current scores will be reset if you start a new one.",
+      () => {
+        state.timerRunning = false;
+        state.inIntermission = false;
+        state.inWarmUp = false;
+        state.inProgress = false;
+        document.getElementById("arenaView").classList.add("hidden");
+        document.getElementById("resultsView").classList.add("hidden");
+        document.getElementById("setupView").classList.remove("hidden");
+        document.getElementById("setupToggleBtn").classList.add("hidden");
+        renderSetupView();
+      }
+    );
   });
 
   document.getElementById("playPauseBtn").addEventListener("click", () => {
-    ensureAudioContext();
-    const wasPaused = !state.timerRunning;
-    state.timerRunning = !state.timerRunning;
+    const label = state.timerRunning ? "Pause the match clock?" : "Start the match clock?";
+    requestCoachConfirmation(label, () => {
+      ensureAudioContext();
+      const wasPaused = !state.timerRunning;
+      state.timerRunning = !state.timerRunning;
 
-    // If unpausing in 'finish' mode, recalculate future rounds (and current round if it hasn't started ticking yet)
-    if (wasPaused && state.timingMode === "finish" && !state.inIntermission) {
-      const roundHasNotTickedYet = state.timeLeftSec === state.roundFullDurationSec;
-      if (roundHasNotTickedYet) {
-        recalculateFutureGameDuration(true);
-        state.timeLeftSec = state.gameDurationSec;
-        state.roundFullDurationSec = state.gameDurationSec;
-      } else {
-        recalculateFutureGameDuration(false);
+      if (wasPaused && state.timingMode === "finish" && !state.inIntermission) {
+        const roundHasNotTickedYet = state.timeLeftSec === state.roundFullDurationSec;
+        if (roundHasNotTickedYet) {
+          recalculateFutureGameDuration(true);
+          state.timeLeftSec = state.gameDurationSec;
+          state.roundFullDurationSec = state.gameDurationSec;
+        } else {
+          recalculateFutureGameDuration(false);
+        }
       }
-    }
-    renderArenaView();
+      renderArenaView();
+    });
+  });
+
+  document.getElementById("skipWarmUpBtn").addEventListener("click", () => {
+    requestCoachConfirmation("Skip the warm-up countdown and start Round 1 now?", () => {
+      ensureAudioContext();
+      finishWarmUpAndStartRound1();
+    });
   });
 
   document.getElementById("resetTimerBtn").addEventListener("click", () => {
-    state.timerRunning = false;
-    state.inIntermission = false;
-    if (state.timingMode === "finish") {
-      recalculateFutureGameDuration(true);
-    }
-    state.timeLeftSec = state.gameDurationSec;
-    state.roundFullDurationSec = state.gameDurationSec;
-    renderArenaView();
+    requestCoachConfirmation("Reset the timer for this round?", () => {
+      state.timerRunning = false;
+      state.inIntermission = false;
+      if (state.timingMode === "finish") {
+        recalculateFutureGameDuration(true);
+      }
+      state.timeLeftSec = state.gameDurationSec;
+      state.roundFullDurationSec = state.gameDurationSec;
+      renderArenaView();
+    });
   });
 
   document.getElementById("hornManualBtn").addEventListener("click", playArenaBuzzer);
-  document.getElementById("testSoundBtn").addEventListener("click", playArenaBuzzer);
+
+  document.getElementById("testSoundBtn").addEventListener("click", () => {
+    playArenaBuzzer();
+    showPushUpModal();
+  });
 
   document.getElementById("autoAdvanceCheckbox").addEventListener("change", (e) => {
     state.autoAdvance = e.target.checked;
   });
 
   document.getElementById("nextRoundBtn").addEventListener("click", () => {
-    ensureAudioContext();
-    if (state.currentRoundIndex < state.rounds.length - 1) {
-      advanceToRound(state.currentRoundIndex + 1, state.timerRunning);
-    } else {
-      if (state.rounds[state.currentRoundIndex]) {
-        state.rounds[state.currentRoundIndex].forEach((m) => (m.completed = true));
-      }
-      state.timerRunning = false;
-      state.inIntermission = false;
-      playArenaBuzzer();
-      renderArenaView();
+    if (state.inWarmUp) {
+      requestCoachConfirmation("Skip the warm-up countdown and start Round 1 now?", () => {
+        ensureAudioContext();
+        finishWarmUpAndStartRound1();
+      });
+      return;
     }
+
+    const isLastRound = state.currentRoundIndex >= state.rounds.length - 1;
+    const msg = isLastRound
+      ? "Finish the tournament and reveal the final podium?"
+      : "Advance to the next round?";
+
+    requestCoachConfirmation(msg, () => {
+      ensureAudioContext();
+      if (!isLastRound) {
+        advanceToRound(state.currentRoundIndex + 1, state.timerRunning);
+      } else {
+        openResultsPage();
+      }
+    });
   });
 
   document.getElementById("prevRoundBtn").addEventListener("click", () => {
-    if (state.currentRoundIndex > 0) advanceToRound(state.currentRoundIndex - 1, false);
+    if (state.currentRoundIndex <= 0 || state.inWarmUp) return;
+    requestCoachConfirmation("Go back to the previous round?", () => {
+      advanceToRound(state.currentRoundIndex - 1, false);
+    });
+  });
+
+  // Results View Buttons
+  document.getElementById("backToArenaBtn").addEventListener("click", () => {
+    document.getElementById("resultsView").classList.add("hidden");
+    document.getElementById("arenaView").classList.remove("hidden");
+    renderArenaView();
+  });
+
+  document.getElementById("newTournamentBtn").addEventListener("click", () => {
+    requestCoachConfirmation("End tournament and start a brand new one?", () => {
+      state.inProgress = false;
+      state.timerRunning = false;
+      state.inIntermission = false;
+      state.inWarmUp = false;
+      document.getElementById("resultsView").classList.add("hidden");
+      document.getElementById("arenaView").classList.add("hidden");
+      document.getElementById("setupView").classList.remove("hidden");
+      document.getElementById("setupToggleBtn").classList.add("hidden");
+      renderSetupView();
+    });
   });
 
   document.getElementById("themeToggleBtn").addEventListener("click", () => {
