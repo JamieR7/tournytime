@@ -1399,6 +1399,20 @@ function finishWarmUpAndStartRound1() {
   renderArenaView();
 }
 
+function updateTimerDisplay() {
+  const displaySec = state.inWarmUp ? state.warmUpLeftSec : state.timeLeftSec;
+  const timerEl = document.getElementById("mainTimerDisplay");
+  if (timerEl) timerEl.textContent = formatMMSS(displaySec);
+
+  if (state.inIntermission) {
+    const interEl = document.getElementById("intermissionCountdown");
+    if (interEl) interEl.textContent = state.intermissionLeftSec;
+  }
+
+  const finishEl = document.getElementById("expectedFinishLabel");
+  if (finishEl) finishEl.textContent = `Expected Finish: ${getExpectedFinishTimeString()}`;
+}
+
 function startTimerLoop() {
   if (state.timerInterval) clearInterval(state.timerInterval);
   state.timerInterval = setInterval(() => {
@@ -1410,6 +1424,8 @@ function startTimerLoop() {
       if (secsLeft <= 60 && secsLeft > 0 && !state.warmUpOneMinWarned) {
         state.warmUpOneMinWarned = true;
         playArenaBuzzer();
+        renderArenaView();
+        return;
       }
 
       if (secsLeft > 0 && secsLeft <= 3) {
@@ -1419,7 +1435,7 @@ function startTimerLoop() {
       if (secsLeft <= 0) {
         finishWarmUpAndStartRound1();
       } else {
-        renderArenaView();
+        updateTimerDisplay();
       }
       return;
     }
@@ -1430,7 +1446,7 @@ function startTimerLoop() {
       if (state.timeLeftSec > 0) {
         state.timeLeftSec -= 1;
         if (state.timeLeftSec > 0 && state.timeLeftSec <= 3) playCountdownPip(880, 0.1);
-        renderArenaView();
+        updateTimerDisplay();
       }
 
       if (state.timeLeftSec === 0) {
@@ -1450,7 +1466,7 @@ function startTimerLoop() {
     } else {
       if (state.intermissionLeftSec > 0) {
         state.intermissionLeftSec -= 1;
-        renderArenaView();
+        updateTimerDisplay();
       }
       if (state.intermissionLeftSec <= 0) {
         advanceToRound(state.currentRoundIndex + 1, true);
