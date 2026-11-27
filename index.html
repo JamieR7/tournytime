@@ -76,7 +76,7 @@
         </div>
         <div>
           <h1 id="headerTitle" class="text-xl sm:text-2xl font-black tracking-wider uppercase text-white">PE TOURNAMENT</h1>
-          <p id="headerSubtitle" class="text-xs font-semibold text-slate-400 tracking-wide uppercase">Push & Play Arena</p>
+          <p id="headerSubtitle" class="text-xs font-semibold text-slate-400 tracking-wide uppercase">Push &amp; Play Arena</p>
         </div>
       </div>
 
@@ -322,23 +322,26 @@
               </span>
             </div>
 
+            <!-- Warm-Up Lead Label -->
+            <div id="warmUpLeadLabel" class="hidden text-base sm:text-lg font-black uppercase tracking-widest text-gold-400 mt-2">
+              TOURNAMENT STARTS IN
+            </div>
+
             <div id="mainTimerDisplay" class="timer-digits text-7xl sm:text-8xl font-extrabold text-white my-1 select-none">
               04:00
             </div>
 
-            <!-- Warm-Up Banner -->
-            <div id="warmUpBanner" class="hidden my-2 p-3 rounded-2xl bg-navy-800/70 border-2 border-gold-500/70 text-gold-400">
-              <div id="warmUpBannerTitle" class="text-sm font-black uppercase tracking-widest">🔥 WARM-UP COUNTDOWN</div>
-              <div id="warmUpBannerSub" class="text-xs font-bold text-white mt-0.5">
-                Check your Round 1 court below. Tournament starts automatically at <span id="warmUpStartTimeLabel" class="text-gold-400 underline">10:00</span>!
-              </div>
+            <!-- Final-Minute Warm-Up Alert Banner -->
+            <div id="warmUpBanner" class="hidden my-2 p-3 rounded-2xl bg-crimson-500/25 border-2 border-crimson-500 text-white">
+              <div class="text-base sm:text-lg font-black uppercase tracking-widest">📣 GO TO YOUR COURTS!</div>
+              <div class="text-xs font-bold text-slate-200 mt-0.5">Check your court below and get ready to play.</div>
             </div>
 
             <!-- Intermission Overlay Banner -->
             <div id="intermissionBanner" class="hidden my-2 p-3 rounded-2xl bg-gold-500/20 border-2 border-gold-500 text-gold-400">
               <div class="text-sm font-black uppercase tracking-widest">🔔 FULL TIME! CHECK THE SCORES BEFORE THE NEXT ROUND</div>
               <div class="text-xs font-bold text-white mt-0.5">
-                Next game starts automatically in <span id="intermissionCountdown" class="text-base font-black text-gold-400 underline">10</span>s...
+                Next round in <span id="intermissionCountdown" class="text-base font-black text-gold-400 underline">10</span>s
               </div>
             </div>
 
@@ -359,7 +362,7 @@
             </div>
 
             <!-- Auto-Advance Toggle Pill -->
-            <div class="mt-3 flex items-center justify-center">
+            <div id="autoAdvanceWrapper" class="mt-3 flex items-center justify-center">
               <label class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-slate-700 bg-navy-950/80 cursor-pointer select-none text-xs font-bold uppercase tracking-wider text-slate-300 hover:border-gold-500/50 transition">
                 <input id="autoAdvanceCheckbox" type="checkbox" checked class="accent-gold-500 w-4 h-4 rounded" />
                 <span id="autoAdvanceLabelText">Auto-Advance on Timer End (10s Score View)</span>
@@ -401,6 +404,50 @@
 
       </div>
 
+      <!-- WARM-UP ADVICE CARDS (Shown until final minute; courts stay hidden) -->
+      <div id="warmUpAdviceGrid" class="hidden space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="rounded-3xl border-2 border-slate-700/90 bg-navy-900/90 p-6 shadow-xl flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+                <span class="text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full bg-gold-500/15 text-gold-400 border border-gold-500/30">Step 1</span>
+                <span class="text-3xl">🏃</span>
+              </div>
+              <h3 class="text-2xl font-black uppercase tracking-wider text-white mb-2">Pulse Raiser</h3>
+              <p class="text-base font-bold text-slate-300 leading-relaxed">
+                Get your heart rate up — light jog, high knees, heel flicks, and side shuffles.
+              </p>
+            </div>
+          </div>
+
+          <div class="rounded-3xl border-2 border-slate-700/90 bg-navy-900/90 p-6 shadow-xl flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+                <span class="text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full bg-gold-500/15 text-gold-400 border border-gold-500/30">Step 2</span>
+                <span class="text-3xl">🤸</span>
+              </div>
+              <h3 class="text-2xl font-black uppercase tracking-wider text-white mb-2">Stretching</h3>
+              <p class="text-base font-bold text-slate-300 leading-relaxed">
+                Dynamic mobility — leg swings, lunges, arm circles, and torso twists.
+              </p>
+            </div>
+          </div>
+
+          <div class="rounded-3xl border-2 border-slate-700/90 bg-navy-900/90 p-6 shadow-xl flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+                <span class="text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full bg-gold-500/15 text-gold-400 border border-gold-500/30">Step 3</span>
+                <span class="text-3xl">⚡</span>
+              </div>
+              <h3 class="text-2xl font-black uppercase tracking-wider text-white mb-2">Skills</h3>
+              <p class="text-base font-bold text-slate-300 leading-relaxed">
+                Sharp touches with your team — passing, footwork, movement, and communication.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- ACTIVE COURTS SCOREBOARD GRID -->
       <div id="courtsGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-6"></div>
 
@@ -415,7 +462,7 @@
       </div>
 
       <!-- FIXTURES & LIVE STANDINGS GRID -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pt-2">
+      <div id="fixturesAndStandingsGrid" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pt-2">
         <div class="lg:col-span-6 rounded-3xl border-2 border-slate-800 bg-navy-900/90 p-5 sm:p-6 shadow-xl">
           <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-800">
             <h3 class="text-sm font-black uppercase tracking-widest text-white flex items-center gap-2">
@@ -540,6 +587,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
