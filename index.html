@@ -52,6 +52,13 @@
     .intermission-glow {
       animation: pulse-ring 1.5s infinite ease-in-out;
     }
+    @keyframes pulse-crimson {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(231, 48, 55, 0.55); }
+      50% { box-shadow: 0 0 30px 8px rgba(231, 48, 55, 0.35); }
+    }
+    .warmup-alert-glow {
+      animation: pulse-crimson 1.2s infinite ease-in-out;
+    }
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
     ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.5); border-radius: 9999px; }
@@ -62,9 +69,9 @@
 
   <!-- TOP NAVIGATION / HEADER -->
   <header class="border-b border-slate-800/80 bg-navy-900/75 backdrop-blur-md sticky top-0 z-40">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-2">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-navy-800 border-2 border-gold-500 flex items-center justify-center shadow-lg shadow-navy-800/40">
+        <div class="w-10 h-10 rounded-xl bg-navy-800 border-2 border-gold-500 flex items-center justify-center shadow-lg shadow-navy-800/40 shrink-0">
           <span class="text-gold-500 font-black text-lg tracking-tighter">PE</span>
         </div>
         <div>
@@ -75,7 +82,7 @@
 
       <div class="flex items-center gap-2.5">
         <button id="testSoundBtn" type="button" title="Test Arena Buzzer" class="px-3 py-2 rounded-xl border border-slate-700/80 bg-slate-800/60 hover:bg-slate-700/70 text-xs font-bold uppercase tracking-wider text-gold-400 flex items-center gap-1.5 transition">
-          <span>🔊</span> <span>Test horn and do 10 push ups</span>
+          <span>🔊</span> <span class="hidden sm:inline">Test horn and do 10 push ups</span><span class="sm:hidden">Test Horn</span>
         </button>
         <button id="setupToggleBtn" type="button" class="hidden px-3.5 py-2 rounded-xl border border-slate-700 bg-slate-800/80 hover:border-gold-500/60 text-xs font-bold uppercase tracking-wider text-slate-200 transition flex items-center gap-1.5">
           <span>⚙️</span> <span>Setup</span>
@@ -92,7 +99,7 @@
     <!-- VIEW 1: TOURNAMENT SETUP -->
     <section id="setupView" class="max-w-5xl mx-auto">
       <div class="rounded-3xl border-2 border-slate-800 bg-navy-900/90 shadow-2xl p-6 sm:p-8 space-y-8">
-        
+
         <div class="flex items-center justify-between border-b border-slate-800 pb-4">
           <div class="flex items-center gap-3">
             <span class="text-2xl">⚙️</span>
@@ -104,13 +111,13 @@
         <!-- Tournament Title -->
         <div>
           <label class="block text-xs font-bold uppercase tracking-widest text-slate-400 mb-2">Tournament Title</label>
-          <input id="tournamentTitleInput" type="text" value="PE TOURNAMENT" placeholder="Enter Tournament Title..." 
+          <input id="tournamentTitleInput" type="text" value="PE TOURNAMENT" placeholder="Enter Tournament Title..."
             class="w-full rounded-2xl border-2 border-slate-700/80 bg-navy-950/90 px-4 py-3.5 text-center text-lg font-black uppercase tracking-wider text-white focus:border-gold-500 focus:outline-none transition" />
         </div>
 
         <!-- Teams & Format Grid -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          
+
           <!-- Left Column: Number of Teams (4-12), Format & Timing -->
           <div class="lg:col-span-5 space-y-6">
             <div>
@@ -134,15 +141,28 @@
             <div>
               <label class="block text-xs font-bold uppercase tracking-widest text-slate-400 mb-2.5">🏆 Select Format</label>
               <div class="space-y-3" id="formatGroup">
-                <button type="button" data-format="groups" class="format-btn w-full text-left rounded-2xl border-2 p-4 transition flex items-start gap-3.5">
-                  <div class="mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 format-radio">
-                    <div class="w-2.5 h-2.5 rounded-full bg-gold-500 hidden format-dot"></div>
+                <div class="space-y-2">
+                  <button type="button" data-format="groups" class="format-btn w-full text-left rounded-2xl border-2 p-4 transition flex items-start gap-3.5">
+                    <div class="mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 format-radio">
+                      <div class="w-2.5 h-2.5 rounded-full bg-gold-500 hidden format-dot"></div>
+                    </div>
+                    <div>
+                      <div class="font-black text-base text-white">Group Stage + Finals</div>
+                      <div id="groupFormatDesc" class="text-xs font-semibold text-slate-400 mt-0.5">2 Groups of 4 + Placement Finals</div>
+                    </div>
+                  </button>
+
+                  <!-- Semi-Finals Clickable Option (visible when Groups selected) -->
+                  <div id="semiFinalsOptionBox" class="pl-4">
+                    <label class="flex items-start gap-3 rounded-xl border border-gold-500/40 bg-navy-950/70 px-3.5 py-2.5 cursor-pointer hover:border-gold-500 transition">
+                      <input id="includeSemiFinalsCheckbox" type="checkbox" class="mt-0.5 accent-gold-500 w-4 h-4 rounded shrink-0" />
+                      <div>
+                        <div class="text-xs font-black uppercase tracking-wider text-gold-400">Include Semi-Finals (1st vs 2nd)</div>
+                        <div class="text-[11px] font-semibold text-slate-400 mt-0.5">Cross-over semis (1st A vs 2nd B &amp; 1st B vs 2nd A) before Grand &amp; Bronze Finals</div>
+                      </div>
+                    </label>
                   </div>
-                  <div>
-                    <div class="font-black text-base text-white">Group Stage + Finals</div>
-                    <div id="groupFormatDesc" class="text-xs font-semibold text-slate-400 mt-0.5">2 Groups of 4 + Placement Finals</div>
-                  </div>
-                </button>
+                </div>
 
                 <button type="button" data-format="roundrobin" class="format-btn w-full text-left rounded-2xl border-2 p-4 transition flex items-start gap-3.5">
                   <div class="mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 format-radio">
@@ -159,7 +179,7 @@
             <!-- Timing Section -->
             <div class="pt-4 border-t border-slate-800 space-y-4">
               <div class="flex items-center justify-between">
-                <label class="text-xs font-bold uppercase tracking-widest text-slate-400">⏱️ Timing & Auto-Advance</label>
+                <label class="text-xs font-bold uppercase tracking-widest text-slate-400">⏱️ Timing &amp; Auto-Advance</label>
                 <span id="calcRoundsBadge" class="text-xs font-bold text-gold-400">8 Rounds Total</span>
               </div>
 
@@ -179,7 +199,7 @@
                     </label>
                     <label class="flex items-center gap-2 text-sm font-bold text-slate-200 cursor-pointer">
                       <input type="radio" name="startTimeMode" value="custom" class="accent-gold-500" />
-                      <span>Custom Start</span>
+                      <span>Custom Start (Warm-Up)</span>
                     </label>
                     <input id="customStartTimeInput" type="time" value="10:00" class="hidden w-full rounded-xl border border-slate-700 bg-navy-900 px-3 py-1.5 text-sm font-bold text-white" />
                   </div>
@@ -209,7 +229,7 @@
               <div class="flex items-center justify-between bg-navy-950/70 px-4 py-3 rounded-2xl border border-slate-800">
                 <div>
                   <div class="text-xs font-bold uppercase tracking-wider text-slate-200">🔔 End-of-Game Score Display</div>
-                  <div class="text-[11px] text-slate-400">Buzzer sounds, scores show, then next round starts</div>
+                  <div class="text-[11px] text-slate-400">Buzzer sounds, check scores, then next round starts</div>
                 </div>
                 <div class="flex items-center gap-1.5">
                   <input id="intermissionSecInput" type="number" min="3" max="60" value="10" class="w-16 rounded-xl border border-slate-700 bg-navy-900 px-2.5 py-1.5 text-center text-sm font-black text-gold-400" />
@@ -266,43 +286,38 @@
       <!-- MASTER TIMER FLANKED BY REFLECT APP ROUTINES -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
 
-        <!-- Left Side: I Used to Think... Now I Think... (Whole Unit) -->
+        <!-- Left Side: Whole Unit Routine -->
         <div class="lg:col-span-3 rounded-3xl border-2 border-slate-800 bg-navy-900/90 p-5 shadow-xl flex flex-col justify-between">
           <div>
-            <div class="flex items-center justify-between gap-2 mb-1.5">
-              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-gold-500/15 text-gold-400 border border-gold-500/30">
-                Reflect • Whole Unit
+            <div class="flex items-center justify-between gap-2 pb-3 mb-3.5 border-b border-slate-800">
+              <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-black uppercase tracking-wider bg-navy-800 text-gold-400 border-2 border-gold-500/50 shadow">
+                📱 Reflect App
               </span>
-              <span class="text-sm">💡</span>
+              <span class="text-xl">💡</span>
             </div>
-            <h3 class="text-base font-black uppercase tracking-wider text-white leading-tight">
-              I Used to Think... <span class="text-gold-400">Now I Think</span>
+
+            <span class="inline-block px-3.5 py-1.5 rounded-full text-sm font-black uppercase tracking-widest bg-gold-500/20 text-gold-400 border-2 border-gold-500/40 mb-3">
+              Whole Unit
+            </span>
+
+            <h3 class="text-xl font-black uppercase tracking-wide text-white leading-snug">
+              I Used to Think... <span class="text-gold-400 block mt-0.5">Now I Think</span>
             </h3>
-            <p class="text-[11px] font-semibold text-slate-400 mt-1">
-              Look back at your whole unit from Lesson 1 to today:
-            </p>
-            <div class="mt-2.5 space-y-2 text-xs">
-              <div class="p-2.5 rounded-xl bg-navy-950/80 border border-slate-800">
-                <span class="font-black text-gold-400">"I used to think..."</span>
-                <span class="block text-[11px] text-slate-300 mt-0.5">What did you believe about this sport or skill at the start of the unit?</span>
-              </div>
-              <div class="p-2.5 rounded-xl bg-navy-950/80 border border-slate-800">
-                <span class="font-black text-gold-400">"Now I think..."</span>
-                <span class="block text-[11px] text-slate-300 mt-0.5">How and why has your understanding changed across the unit?</span>
-              </div>
-            </div>
           </div>
-          <div class="mt-2 pt-2 border-t border-slate-800/80 text-[10px] font-bold text-slate-400 italic">
-            Project Zero: Explain the "why" behind your growth.
+
+          <div class="mt-4 pt-3 border-t border-slate-800/80">
+            <p class="text-base sm:text-lg font-bold text-slate-200 leading-snug">
+              Reflect on your growth from Lesson 1 to today.
+            </p>
           </div>
         </div>
 
-        <!-- Center: Master Timer & Intermission Banner -->
+        <!-- Center: Master Timer & Intermission / Warm-Up Banners -->
         <div class="lg:col-span-6 flex flex-col justify-center">
           <div id="timerCard" class="w-full h-full rounded-3xl border-2 border-slate-700/90 bg-navy-900/95 p-6 text-center shadow-2xl transition-all duration-300 relative overflow-hidden flex flex-col justify-between">
-            
+
             <div class="flex items-center justify-center gap-2">
-              <span id="livePhaseBadge" class="px-3 py-0.5 rounded-full text-[11px] font-black uppercase tracking-widest bg-navy-800 text-gold-400 border border-gold-500/40">
+              <span id="livePhaseBadge" class="px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-widest bg-navy-800 text-gold-400 border border-gold-500/40">
                 ROUND 1 / 8 (GROUPS)
               </span>
             </div>
@@ -311,18 +326,29 @@
               04:00
             </div>
 
+            <!-- Warm-Up Banner -->
+            <div id="warmUpBanner" class="hidden my-2 p-3 rounded-2xl bg-navy-800/70 border-2 border-gold-500/70 text-gold-400">
+              <div id="warmUpBannerTitle" class="text-sm font-black uppercase tracking-widest">🔥 WARM-UP COUNTDOWN</div>
+              <div id="warmUpBannerSub" class="text-xs font-bold text-white mt-0.5">
+                Check your Round 1 court below. Tournament starts automatically at <span id="warmUpStartTimeLabel" class="text-gold-400 underline">10:00</span>!
+              </div>
+            </div>
+
             <!-- Intermission Overlay Banner -->
             <div id="intermissionBanner" class="hidden my-2 p-3 rounded-2xl bg-gold-500/20 border-2 border-gold-500 text-gold-400">
-              <div class="text-sm font-black uppercase tracking-widest">🔔 FULL TIME! SCORES LOCKED IN</div>
+              <div class="text-sm font-black uppercase tracking-widest">🔔 FULL TIME! CHECK THE SCORES BEFORE THE NEXT ROUND</div>
               <div class="text-xs font-bold text-white mt-0.5">
                 Next game starts automatically in <span id="intermissionCountdown" class="text-base font-black text-gold-400 underline">10</span>s...
               </div>
             </div>
 
             <!-- Timer Controls -->
-            <div class="flex items-center justify-center gap-3 mt-2">
+            <div class="flex flex-wrap items-center justify-center gap-3 mt-2">
               <button id="playPauseBtn" type="button" class="px-7 py-3 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 font-black text-sm uppercase tracking-widest shadow-lg transition flex items-center gap-2">
                 <span id="playPauseIcon">▶</span> <span id="playPauseText">START</span>
+              </button>
+              <button id="skipWarmUpBtn" type="button" class="hidden px-6 py-3 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 font-black text-sm uppercase tracking-widest shadow-lg transition flex items-center gap-2">
+                <span>🚀</span> <span>START ROUND 1 NOW</span>
               </button>
               <button id="resetTimerBtn" type="button" class="px-5 py-3 rounded-xl border-2 border-slate-700 hover:border-slate-500 bg-slate-800/80 text-slate-200 font-black text-sm uppercase tracking-wider transition flex items-center gap-1.5">
                 <span>↺</span> <span>RESET</span>
@@ -347,38 +373,29 @@
           </div>
         </div>
 
-        <!-- Right Side: Claim, Support, Question -->
+        <!-- Right Side: Tournament Routine -->
         <div class="lg:col-span-3 rounded-3xl border-2 border-slate-800 bg-navy-900/90 p-5 shadow-xl flex flex-col justify-between">
           <div>
-            <div class="flex items-center justify-between gap-2 mb-1.5">
-              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-gold-500/15 text-gold-400 border border-gold-500/30">
-                Reflect • Match Analysis
+            <div class="flex items-center justify-between gap-2 pb-3 mb-3.5 border-b border-slate-800">
+              <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-black uppercase tracking-wider bg-navy-800 text-gold-400 border-2 border-gold-500/50 shadow">
+                📱 Reflect App
               </span>
-              <span class="text-sm">🔍</span>
+              <span class="text-xl">🔍</span>
             </div>
-            <h3 class="text-base font-black uppercase tracking-wider text-white leading-tight">
-              Claim • Support • <span class="text-gold-400">Question</span>
+
+            <span class="inline-block px-3.5 py-1.5 rounded-full text-sm font-black uppercase tracking-widest bg-gold-500/20 text-gold-400 border-2 border-gold-500/40 mb-3">
+              Tournament
+            </span>
+
+            <h3 class="text-xl font-black uppercase tracking-wide text-white leading-snug">
+              Claim • Support <span class="text-gold-400 block mt-0.5">• Question</span>
             </h3>
-            <p class="text-[11px] font-semibold text-slate-400 mt-1">
-              Test your team's tactics using court evidence:
-            </p>
-            <div class="mt-2.5 space-y-1.5 text-xs">
-              <div class="px-2.5 py-1.5 rounded-xl bg-navy-950/80 border border-slate-800">
-                <span class="font-black text-gold-400">1. Claim:</span>
-                <span class="text-[11px] text-slate-300"> State what worked or didn't.</span>
-              </div>
-              <div class="px-2.5 py-1.5 rounded-xl bg-navy-950/80 border border-slate-800">
-                <span class="font-black text-gold-400">2. Support:</span>
-                <span class="text-[11px] text-slate-300"> What did you see or feel that proves it?</span>
-              </div>
-              <div class="px-2.5 py-1.5 rounded-xl bg-navy-950/80 border border-slate-800">
-                <span class="font-black text-gold-400">3. Question:</span>
-                <span class="text-[11px] text-slate-300"> What should we test next game?</span>
-              </div>
-            </div>
           </div>
-          <div class="mt-2 pt-2 border-t border-slate-800/80 text-[10px] font-bold text-slate-400 italic">
-            Project Zero: Back up every claim with evidence!
+
+          <div class="mt-4 pt-3 border-t border-slate-800/80">
+            <p class="text-base sm:text-lg font-bold text-slate-200 leading-snug">
+              Reflect on something that stood out in today’s tournament.
+            </p>
           </div>
         </div>
 
@@ -414,7 +431,114 @@
 
     </section>
 
+    <!-- VIEW 3: FINAL RESULTS & PODIUM -->
+    <section id="resultsView" class="hidden space-y-8">
+      <div class="rounded-3xl border-2 border-gold-500/70 bg-navy-900/95 p-6 sm:p-10 shadow-2xl text-center space-y-8">
+        <div>
+          <span class="inline-block px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-widest bg-gold-500/20 text-gold-400 border border-gold-500/40 mb-3">
+            🏆 Official Tournament Results
+          </span>
+          <h2 id="resultsTournamentTitle" class="text-3xl sm:text-5xl font-black uppercase tracking-wider text-white">
+            PE TOURNAMENT
+          </h2>
+          <p class="text-sm font-bold text-slate-400 uppercase tracking-widest mt-1">Final Podium &amp; Standings</p>
+        </div>
+
+        <!-- Podium Cards -->
+        <div id="podiumContainer" class="grid grid-cols-1 md:grid-cols-3 gap-5 items-end max-w-4xl mx-auto pt-4"></div>
+
+        <!-- Fun Stats Row -->
+        <div id="tournamentStatsContainer" class="grid grid-cols-2 lg:grid-cols-4 gap-4 max-w-5xl mx-auto pt-2"></div>
+      </div>
+
+      <!-- Full Final Standings + Reflect Prompts -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div id="finalRankingsContainer" class="lg:col-span-7"></div>
+
+        <div class="lg:col-span-5 space-y-5">
+          <!-- Whole Unit Reflect Card -->
+          <div class="rounded-3xl border-2 border-slate-800 bg-navy-900/90 p-5 shadow-xl">
+            <div class="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800">
+              <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-black uppercase tracking-wider bg-navy-800 text-gold-400 border-2 border-gold-500/50">
+                📱 Reflect App
+              </span>
+              <span class="inline-block px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest bg-gold-500/20 text-gold-400 border border-gold-500/40">
+                Whole Unit
+              </span>
+            </div>
+            <h3 class="text-lg font-black uppercase tracking-wide text-white">
+              I Used to Think... <span class="text-gold-400">Now I Think</span>
+            </h3>
+            <p class="text-sm font-bold text-slate-300 mt-1.5">Reflect on your growth from Lesson 1 to today.</p>
+          </div>
+
+          <!-- Tournament Reflect Card -->
+          <div class="rounded-3xl border-2 border-slate-800 bg-navy-900/90 p-5 shadow-xl">
+            <div class="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800">
+              <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-black uppercase tracking-wider bg-navy-800 text-gold-400 border-2 border-gold-500/50">
+                📱 Reflect App
+              </span>
+              <span class="inline-block px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest bg-gold-500/20 text-gold-400 border border-gold-500/40">
+                Tournament
+              </span>
+            </div>
+            <h3 class="text-lg font-black uppercase tracking-wide text-white">
+              Claim • Support • <span class="text-gold-400">Question</span>
+            </h3>
+            <p class="text-sm font-bold text-slate-300 mt-1.5">Reflect on something that stood out in today’s tournament.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results Action Buttons -->
+      <div class="flex flex-wrap items-center justify-center gap-4 pt-2">
+        <button id="backToArenaBtn" type="button" class="px-6 py-3.5 rounded-2xl border-2 border-slate-700 hover:border-gold-500 bg-navy-900 text-slate-200 font-black text-xs uppercase tracking-widest transition">
+          ‹ Back to Arena &amp; Fixtures
+        </button>
+        <button id="newTournamentBtn" type="button" class="px-8 py-3.5 rounded-2xl border-2 border-gold-500 bg-navy-800 hover:bg-gold-500 hover:text-navy-950 text-white font-black text-xs uppercase tracking-widest shadow-xl transition">
+          🔄 End &amp; Start New Tournament
+        </button>
+      </div>
+    </section>
+
   </main>
+
+  <!-- CHEEKY COACH CHECK MODAL -->
+  <div id="coachModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md rounded-3xl border-2 border-gold-500 bg-navy-900 p-6 sm:p-7 shadow-2xl text-center space-y-5">
+      <div class="text-5xl">🧐</div>
+      <div>
+        <h3 class="text-2xl font-black uppercase tracking-wider text-white">Oi oi, are you a coach?</h3>
+        <p id="coachModalSub" class="text-sm font-semibold text-slate-300 mt-2">
+          Hands off the tournament controls unless you’ve got a whistle!
+        </p>
+      </div>
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <button id="coachModalNoBtn" type="button" class="rounded-xl border-2 border-slate-700 hover:border-slate-500 bg-navy-950 py-3 px-4 text-sm font-black uppercase tracking-wider text-slate-300 transition">
+          No, sorry! 😅
+        </button>
+        <button id="coachModalYesBtn" type="button" class="rounded-xl border-2 border-gold-500 bg-gold-500 hover:bg-gold-400 py-3 px-4 text-sm font-black uppercase tracking-wider text-navy-950 shadow-lg transition">
+          Yes, I am! 📣
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PUSH-UPS / TEST HORN MODAL -->
+  <div id="pushUpModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md rounded-3xl border-2 border-crimson-500 bg-navy-900 p-6 sm:p-7 shadow-2xl text-center space-y-5">
+      <div id="pushUpModalEmoji" class="text-6xl">💪😂</div>
+      <div>
+        <h3 class="text-xl font-black uppercase tracking-wider text-gold-400">Buzzer Tested!</h3>
+        <p id="pushUpModalText" class="text-base font-bold text-white mt-2 leading-relaxed">
+          Did somebody tell you to push that? Do your 10 push ups and never trust them again without thinking twice!
+        </p>
+      </div>
+      <button id="pushUpModalCloseBtn" type="button" class="w-full rounded-xl border-2 border-gold-500 bg-navy-800 hover:bg-gold-500 hover:text-navy-950 py-3.5 px-4 text-sm font-black uppercase tracking-widest text-white shadow-lg transition">
+        Fine, doing my 10! 💪
+      </button>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>
