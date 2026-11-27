@@ -318,7 +318,6 @@ function buildTournamentSchedule() {
     const ordinal = (n) => (n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
 
     if (state.includeSemiFinals && maxCommonRank >= 2) {
-      // Cross-over Semi-Finals: 1st A vs 2nd B, 1st B vs 2nd A
       const semiMatches = [
         {
           id: matchIdCounter++,
@@ -361,7 +360,6 @@ function buildTournamentSchedule() {
         semiRounds.push(semiMatches.slice(i, i + numCourts));
       }
 
-      // Lower placement playoffs (5th/6th, 7th/8th, etc.) + Bronze + Grand Final
       const finalsMatches = [];
       for (let r = maxCommonRank; r >= 3; r--) {
         const defaultA = `${ordinal(r)} Group A`;
@@ -385,7 +383,6 @@ function buildTournamentSchedule() {
         });
       }
 
-      // Bronze Final (Loser SF1 vs Loser SF2)
       finalsMatches.push({
         id: matchIdCounter++,
         stage: "FINALS",
@@ -403,7 +400,6 @@ function buildTournamentSchedule() {
         goldenPointWinner: null
       });
 
-      // Grand Final (Winner SF1 vs Winner SF2)
       finalsMatches.push({
         id: matchIdCounter++,
         stage: "FINALS",
@@ -428,7 +424,6 @@ function buildTournamentSchedule() {
 
       allRounds = [...groupRounds, ...semiRounds, ...finalsRounds];
     } else {
-      // Direct Placement Finals (no Semis)
       const finalsMatches = [];
       for (let r = maxCommonRank; r >= 1; r--) {
         const defaultA = `${ordinal(r)} Group A`;
@@ -577,7 +572,6 @@ function updateFinalsSeedingIfReady() {
     });
   });
 
-  // Seed Bronze & Grand Final from Semi-Finals
   if (sf1Match || sf2Match) {
     const sf1Res = getMatchWinnerAndLoser(sf1Match);
     const sf2Res = getMatchWinnerAndLoser(sf2Match);
@@ -876,16 +870,23 @@ function renderArenaView() {
   const nextRound = state.rounds[state.currentRoundIndex + 1] || [];
   const stageLabel = currentRound[0] ? currentRound[0].stage : "TOURNAMENT";
 
+  const isPreCourtWarmUp = state.inWarmUp && state.warmUpLeftSec > 60;
+  const isFinalMinuteWarmUp = state.inWarmUp && state.warmUpLeftSec <= 60;
+
   document.getElementById("headerTitle").textContent = state.title || "PE TOURNAMENT";
 
-  const roundText = state.inWarmUp
-    ? `WARM-UP • ROUND 1 STARTS AT ${state.customStartTime}`
-    : `ROUND ${state.currentRoundIndex + 1} / ${totalRounds} (${stageLabel})`;
+  const livePhaseBadge = document.getElementById("livePhaseBadge");
+  if (isFinalMinuteWarmUp) {
+    livePhaseBadge.textContent = "1 MINUTE TO GO";
+  } else if (state.inWarmUp) {
+    livePhaseBadge.textContent = "WARM-UP";
+  } else {
+    livePhaseBadge.textContent = `ROUND ${state.currentRoundIndex + 1} / ${totalRounds} (${stageLabel})`;
+  }
 
-  document.getElementById("livePhaseBadge").textContent = roundText;
   document.getElementById("roundBottomLabel").textContent = state.inWarmUp
-    ? `WARM-UP (NEXT: ROUND 1 / ${totalRounds})`
-    : roundText;
+    ? "WARM-UP"
+    : `ROUND ${state.currentRoundIndex + 1} / ${totalRounds} (${stageLabel})`;
   document.getElementById("expectedFinishLabel").textContent = `Expected Finish: ${getExpectedFinishTimeString()}`;
 
   const autoAdvLabel = document.getElementById("autoAdvanceLabelText");
@@ -893,15 +894,23 @@ function renderArenaView() {
     autoAdvLabel.textContent = `Auto-Advance on Timer End (${state.intermissionSeconds}s Score View)`;
   }
 
+  const mainTimerDisplay = document.getElementById("mainTimerDisplay");
   const displaySec = state.inWarmUp ? state.warmUpLeftSec : state.timeLeftSec;
-  document.getElementById("mainTimerDisplay").textContent = formatMMSS(displaySec);
+  mainTimerDisplay.textContent = formatMMSS(displaySec);
+  mainTimerDisplay.className = state.inWarmUp
+    ? "timer-digits text-8xl sm:text-9xl font-extrabold text-white my-1 select-none"
+    : "timer-digits text-7xl sm:text-8xl font-extrabold text-white my-1 select-none";
 
-  // Toggle Warm-Up vs Regular Timer Controls
   const playPauseBtn = document.getElementById("playPauseBtn");
   const skipWarmUpBtn = document.getElementById("skipWarmUpBtn");
   const resetTimerBtn = document.getElementById("resetTimerBtn");
+  const warmUpLeadLabel = document.getElementById("warmUpLeadLabel");
   const warmUpBanner = document.getElementById("warmUpBanner");
   const intermissionBanner = document.getElementById("intermissionBanner");
+  const autoAdvanceWrapper = document.getElementById("autoAdvanceWrapper");
+  const warmUpAdviceGrid = document.getElementById("warmUpAdviceGrid");
+  const courtsGrid = document.getElementById("courtsGrid");
+  const fixturesAndStandingsGrid = document.getElementById("fixturesAndStandingsGrid");
   const timerCard = document.getElementById("timerCard");
 
   timerCard.classList.remove("intermission-glow", "warmup-alert-glow", "border-gold-500", "border-crimson-500");
@@ -909,29 +918,35 @@ function renderArenaView() {
   if (state.inWarmUp) {
     playPauseBtn.classList.add("hidden");
     resetTimerBtn.classList.add("hidden");
+    autoAdvanceWrapper.classList.add("hidden");
     skipWarmUpBtn.classList.remove("hidden");
-    warmUpBanner.classList.remove("hidden");
+    warmUpLeadLabel.classList.remove("hidden");
     intermissionBanner.classList.add("hidden");
-    document.getElementById("warmUpStartTimeLabel").textContent = state.customStartTime;
 
-    const wuTitle = document.getElementById("warmUpBannerTitle");
-    const wuSub = document.getElementById("warmUpBannerSub");
-    if (state.warmUpLeftSec <= 60) {
-      warmUpBanner.className = "my-2 p-3 rounded-2xl bg-crimson-500/25 border-2 border-crimson-500 text-white";
-      wuTitle.textContent = "📣 1 MINUTE TO GO — GO TO YOUR COURTS!";
-      wuSub.textContent = "Get into position! Round 1 whistle blows at 00:00.";
+    // Hide fixtures & standings during warm-up so matchups aren't spoiled early
+    fixturesAndStandingsGrid.classList.add("hidden");
+
+    if (isFinalMinuteWarmUp) {
+      warmUpBanner.classList.remove("hidden");
+      warmUpAdviceGrid.classList.add("hidden");
+      courtsGrid.classList.remove("hidden");
       timerCard.classList.add("warmup-alert-glow", "border-crimson-500");
     } else {
-      warmUpBanner.className = "my-2 p-3 rounded-2xl bg-navy-800/70 border-2 border-gold-500/70 text-gold-400";
-      wuTitle.textContent = "🔥 WARM-UP COUNTDOWN";
-      wuSub.innerHTML = `Check your Round 1 court below. Tournament starts automatically at <span class="text-gold-400 underline">${state.customStartTime}</span>!`;
+      warmUpBanner.classList.add("hidden");
+      warmUpAdviceGrid.classList.remove("hidden");
+      courtsGrid.classList.add("hidden");
       timerCard.classList.add("border-gold-500");
     }
   } else {
     playPauseBtn.classList.remove("hidden");
     resetTimerBtn.classList.remove("hidden");
+    autoAdvanceWrapper.classList.remove("hidden");
     skipWarmUpBtn.classList.add("hidden");
+    warmUpLeadLabel.classList.add("hidden");
     warmUpBanner.classList.add("hidden");
+    warmUpAdviceGrid.classList.add("hidden");
+    courtsGrid.classList.remove("hidden");
+    fixturesAndStandingsGrid.classList.remove("hidden");
 
     document.getElementById("playPauseIcon").textContent = state.timerRunning ? "⏸" : "▶";
     document.getElementById("playPauseText").textContent = state.timerRunning ? "PAUSE" : "START";
@@ -955,121 +970,128 @@ function renderArenaView() {
     ? "SKIP WAIT & START NEXT ROUND"
     : "NEXT ROUND";
 
-  const courtsGrid = document.getElementById("courtsGrid");
+  // Only render courts when visible (final minute of warm-up or live rounds)
   courtsGrid.innerHTML = "";
   courtsGrid.className =
-    state.numCourts === 1
+    (isPreCourtWarmUp ? "hidden " : "") +
+    (state.numCourts === 1
       ? "grid grid-cols-1 max-w-2xl mx-auto gap-6"
-      : "grid grid-cols-1 lg:grid-cols-2 gap-6";
+      : "grid grid-cols-1 lg:grid-cols-2 gap-6");
 
-  for (let cIdx = 0; cIdx < state.numCourts; cIdx++) {
-    const courtName = state.courtNames[cIdx] || `Court ${cIdx + 1}`;
-    const match = currentRound[cIdx];
-    const upNextMatch = nextRound[cIdx];
+  if (!isPreCourtWarmUp) {
+    for (let cIdx = 0; cIdx < state.numCourts; cIdx++) {
+      const courtName = state.courtNames[cIdx] || `Court ${cIdx + 1}`;
+      const match = currentRound[cIdx];
+      const upNextMatch = nextRound[cIdx];
 
-    const card = document.createElement("div");
-    card.className = `rounded-3xl border-2 ${
-      state.inIntermission ? "border-gold-500 bg-navy-900" : "border-slate-700/90 bg-navy-900/90"
-    } p-6 shadow-2xl flex flex-col justify-between transition-all`;
+      const card = document.createElement("div");
+      card.className = `rounded-3xl border-2 ${
+        state.inIntermission ? "border-gold-500 bg-navy-900" : "border-slate-700/90 bg-navy-900/90"
+      } p-6 shadow-2xl flex flex-col justify-between transition-all`;
 
-    if (!match) {
-      card.innerHTML = `
-        <div>
-          <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-6">
-            <h3 class="text-xl font-black uppercase tracking-wider text-slate-400">${courtName}</h3>
-            <span class="text-xs font-bold uppercase px-2.5 py-1 rounded-full bg-slate-800 text-slate-400">Idle</span>
-          </div>
-          <p class="text-center text-slate-500 font-bold py-8">No Match Needed on ${courtName} This Round</p>
-        </div>
-      `;
-    } else {
-      const upNextHTML = upNextMatch
-        ? `<div class="mt-6 pt-4 border-t border-slate-800 flex items-center justify-between">
-             <div>
-               <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">UP NEXT</div>
-               <div class="text-sm font-extrabold italic text-slate-200 mt-0.5">${upNextMatch.teamA} <span class="text-xs font-normal not-italic text-slate-400 px-1">vs</span> ${upNextMatch.teamB}</div>
-             </div>
-             <span class="text-[11px] font-bold text-slate-400">${upNextMatch.groupLabel}</span>
-           </div>`
-        : `<div class="mt-6 pt-4 border-t border-slate-800 text-xs font-bold text-slate-500 uppercase tracking-wider">Final Scheduled Match on ${courtName}</div>`;
-
-      // Golden Point Tie-Breaker UI for drawn Knockout matches (Semis & Finals)
-      let goldenPointHTML = "";
-      if (match.isKnockout && match.scoreA === match.scoreB && !state.inWarmUp) {
-        const aSelected = match.goldenPointWinner === "A";
-        const bSelected = match.goldenPointWinner === "B";
-        goldenPointHTML = `
-          <div class="mt-5 p-3.5 rounded-2xl bg-navy-950/90 border-2 border-gold-500/60 space-y-2.5">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-black uppercase tracking-widest text-gold-400">⚡ Scores Level — Golden Point Winner</span>
-              ${match.goldenPointWinner ? `<span class="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-gold-500/20 text-gold-400">Decided</span>` : ""}
+      if (!match) {
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-6">
+              <h3 class="text-xl font-black uppercase tracking-wider text-slate-400">${courtName}</h3>
+              <span class="text-xs font-bold uppercase px-2.5 py-1 rounded-full bg-slate-800 text-slate-400">Idle</span>
             </div>
-            <div class="grid grid-cols-2 gap-2.5">
-              <button type="button" data-gp-match="${match.id}" data-gp-side="A"
-                class="gp-btn rounded-xl border-2 px-3 py-2 text-xs font-black uppercase tracking-wider truncate transition ${
-                  aSelected
-                    ? "border-gold-500 bg-gold-500 text-navy-950 shadow-md"
-                    : "border-slate-700 bg-navy-900 text-slate-200 hover:border-gold-500"
-                }">
-                ${aSelected ? "⚡ " : ""}${match.teamA}
-              </button>
-              <button type="button" data-gp-match="${match.id}" data-gp-side="B"
-                class="gp-btn rounded-xl border-2 px-3 py-2 text-xs font-black uppercase tracking-wider truncate transition ${
-                  bSelected
-                    ? "border-gold-500 bg-gold-500 text-navy-950 shadow-md"
-                    : "border-slate-700 bg-navy-900 text-slate-200 hover:border-gold-500"
-                }">
-                ${bSelected ? "⚡ " : ""}${match.teamB}
-              </button>
-            </div>
+            <p class="text-center text-slate-500 font-bold py-8">No Match Needed on ${courtName} This Round</p>
           </div>
         `;
+      } else {
+        const upNextHTML =
+          !state.inWarmUp && upNextMatch
+            ? `<div class="mt-6 pt-4 border-t border-slate-800 flex items-center justify-between">
+                 <div>
+                   <div class="text-[10px] font-black uppercase tracking-widest text-slate-400">UP NEXT</div>
+                   <div class="text-sm font-extrabold italic text-slate-200 mt-0.5">${upNextMatch.teamA} <span class="text-xs font-normal not-italic text-slate-400 px-1">vs</span> ${upNextMatch.teamB}</div>
+                 </div>
+                 <span class="text-[11px] font-bold text-slate-400">${upNextMatch.groupLabel}</span>
+               </div>`
+            : state.inWarmUp
+            ? `<div class="mt-6 pt-4 border-t border-slate-800 text-xs font-black text-gold-400 uppercase tracking-widest">Round 1 • Head to ${courtName}</div>`
+            : `<div class="mt-6 pt-4 border-t border-slate-800 text-xs font-bold text-slate-500 uppercase tracking-wider">Final Scheduled Match on ${courtName}</div>`;
+
+        let goldenPointHTML = "";
+        if (match.isKnockout && match.scoreA === match.scoreB && !state.inWarmUp) {
+          const aSelected = match.goldenPointWinner === "A";
+          const bSelected = match.goldenPointWinner === "B";
+          goldenPointHTML = `
+            <div class="mt-5 p-3.5 rounded-2xl bg-navy-950/90 border-2 border-gold-500/60 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-black uppercase tracking-widest text-gold-400">⚡ Scores Level — Golden Point Winner</span>
+                ${match.goldenPointWinner ? `<span class="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-gold-500/20 text-gold-400">Decided</span>` : ""}
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <button type="button" data-gp-match="${match.id}" data-gp-side="A"
+                  class="gp-btn rounded-xl border-2 px-3 py-2 text-xs font-black uppercase tracking-wider truncate transition ${
+                    aSelected
+                      ? "border-gold-500 bg-gold-500 text-navy-950 shadow-md"
+                      : "border-slate-700 bg-navy-900 text-slate-200 hover:border-gold-500"
+                  }">
+                  ${aSelected ? "⚡ " : ""}${match.teamA}
+                </button>
+                <button type="button" data-gp-match="${match.id}" data-gp-side="B"
+                  class="gp-btn rounded-xl border-2 px-3 py-2 text-xs font-black uppercase tracking-wider truncate transition ${
+                    bSelected
+                      ? "border-gold-500 bg-gold-500 text-navy-950 shadow-md"
+                      : "border-slate-700 bg-navy-900 text-slate-200 hover:border-gold-500"
+                  }">
+                  ${bSelected ? "⚡ " : ""}${match.teamB}
+                </button>
+              </div>
+            </div>
+          `;
+        }
+
+        const gpBadgeA = match.goldenPointWinner === "A" ? `<span class="ml-2 text-xs font-black px-2 py-0.5 rounded bg-gold-500 text-navy-950">⚡ GP</span>` : "";
+        const gpBadgeB = match.goldenPointWinner === "B" ? `<span class="ml-2 text-xs font-black px-2 py-0.5 rounded bg-gold-500 text-navy-950">⚡ GP</span>` : "";
+
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-5">
+              <h3 class="text-2xl font-black uppercase tracking-wider text-white">${courtName}</h3>
+              <span class="text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full bg-navy-800 text-gold-400 border border-gold-500/30">${match.groupLabel}</span>
+            </div>
+
+            <div class="space-y-5">
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-xl sm:text-2xl font-black text-white truncate flex items-center">${match.teamA}${gpBadgeA}</span>
+                <div class="flex items-center gap-3 shrink-0">
+                  <button type="button" data-match-id="${match.id}" data-team="A" data-delta="-1"
+                    class="score-btn w-11 h-11 rounded-xl border-2 border-slate-600 hover:border-gold-500 bg-navy-950 text-xl font-black text-slate-200 flex items-center justify-center transition active:scale-95">−</button>
+                  <span class="timer-digits text-4xl sm:text-5xl font-black text-gold-400 w-12 text-center">${match.scoreA}</span>
+                  <button type="button" data-match-id="${match.id}" data-team="A" data-delta="1"
+                    class="score-btn w-11 h-11 rounded-xl border-2 border-slate-600 hover:border-gold-500 bg-navy-800 hover:bg-gold-500 hover:text-navy-950 text-xl font-black text-white flex items-center justify-center transition active:scale-95">+</button>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-xl sm:text-2xl font-black text-white truncate flex items-center">${match.teamB}${gpBadgeB}</span>
+                <div class="flex items-center gap-3 shrink-0">
+                  <button type="button" data-match-id="${match.id}" data-team="B" data-delta="-1"
+                    class="score-btn w-11 h-11 rounded-xl border-2 border-slate-600 hover:border-gold-500 bg-navy-950 text-xl font-black text-slate-200 flex items-center justify-center transition active:scale-95">−</button>
+                  <span class="timer-digits text-4xl sm:text-5xl font-black text-gold-400 w-12 text-center">${match.scoreB}</span>
+                  <button type="button" data-match-id="${match.id}" data-team="B" data-delta="1"
+                    class="score-btn w-11 h-11 rounded-xl border-2 border-slate-600 hover:border-gold-500 bg-navy-800 hover:bg-gold-500 hover:text-navy-950 text-xl font-black text-white flex items-center justify-center transition active:scale-95">+</button>
+                </div>
+              </div>
+            </div>
+
+            ${goldenPointHTML}
+          </div>
+          ${upNextHTML}
+        `;
       }
-
-      const gpBadgeA = match.goldenPointWinner === "A" ? `<span class="ml-2 text-xs font-black px-2 py-0.5 rounded bg-gold-500 text-navy-950">⚡ GP</span>` : "";
-      const gpBadgeB = match.goldenPointWinner === "B" ? `<span class="ml-2 text-xs font-black px-2 py-0.5 rounded bg-gold-500 text-navy-950">⚡ GP</span>` : "";
-
-      card.innerHTML = `
-        <div>
-          <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-5">
-            <h3 class="text-2xl font-black uppercase tracking-wider text-white">${courtName}</h3>
-            <span class="text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full bg-navy-800 text-gold-400 border border-gold-500/30">${match.groupLabel}</span>
-          </div>
-
-          <div class="space-y-5">
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-xl sm:text-2xl font-black text-white truncate flex items-center">${match.teamA}${gpBadgeA}</span>
-              <div class="flex items-center gap-3 shrink-0">
-                <button type="button" data-match-id="${match.id}" data-team="A" data-delta="-1"
-                  class="score-btn w-11 h-11 rounded-xl border-2 border-slate-600 hover:border-gold-500 bg-navy-950 text-xl font-black text-slate-200 flex items-center justify-center transition active:scale-95">−</button>
-                <span class="timer-digits text-4xl sm:text-5xl font-black text-gold-400 w-12 text-center">${match.scoreA}</span>
-                <button type="button" data-match-id="${match.id}" data-team="A" data-delta="1"
-                  class="score-btn w-11 h-11 rounded-xl border-2 border-slate-600 hover:border-gold-500 bg-navy-800 hover:bg-gold-500 hover:text-navy-950 text-xl font-black text-white flex items-center justify-center transition active:scale-95">+</button>
-              </div>
-            </div>
-
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-xl sm:text-2xl font-black text-white truncate flex items-center">${match.teamB}${gpBadgeB}</span>
-              <div class="flex items-center gap-3 shrink-0">
-                <button type="button" data-match-id="${match.id}" data-team="B" data-delta="-1"
-                  class="score-btn w-11 h-11 rounded-xl border-2 border-slate-600 hover:border-gold-500 bg-navy-950 text-xl font-black text-slate-200 flex items-center justify-center transition active:scale-95">−</button>
-                <span class="timer-digits text-4xl sm:text-5xl font-black text-gold-400 w-12 text-center">${match.scoreB}</span>
-                <button type="button" data-match-id="${match.id}" data-team="B" data-delta="1"
-                  class="score-btn w-11 h-11 rounded-xl border-2 border-slate-600 hover:border-gold-500 bg-navy-800 hover:bg-gold-500 hover:text-navy-950 text-xl font-black text-white flex items-center justify-center transition active:scale-95">+</button>
-              </div>
-            </div>
-          </div>
-
-          ${goldenPointHTML}
-        </div>
-        ${upNextHTML}
-      `;
+      courtsGrid.appendChild(card);
     }
-    courtsGrid.appendChild(card);
   }
 
-  renderFixturesList();
-  renderStandingsTables();
+  if (!state.inWarmUp) {
+    renderFixturesList();
+    renderStandingsTables();
+  }
 
   document.querySelectorAll(".score-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1237,7 +1259,6 @@ function renderStandingsTables() {
   }
 }
 
-// Compute Final Rankings & Render Results Page
 function computeFinalRankings() {
   const activeTeams = getSanitizedActiveTeams();
   const overallStats = computeGroupStandings(activeTeams, null, true);
@@ -1248,7 +1269,6 @@ function computeFinalRankings() {
     return overallStats;
   }
 
-  // Group Stage + Finals: order by placement finals (Grand Final -> Bronze -> 5th -> etc.)
   const placedTeams = [];
   const addTeam = (name) => {
     if (name && statsByTeam[name] && !placedTeams.includes(name)) {
@@ -1263,7 +1283,6 @@ function computeFinalRankings() {
     });
   });
 
-  // Sort finals by placementRank ascending (1 = Grand Final, 2 = Bronze, 3 = 5th, ...)
   finalMatches.sort((a, b) => (a.placementRank || 99) - (b.placementRank || 99));
 
   finalMatches.forEach((m) => {
@@ -1272,7 +1291,6 @@ function computeFinalRankings() {
       addTeam(winner);
       addTeam(loser);
     } else {
-      // Fallback if tied/unplayed: sort the two teams by overall stats
       const sA = statsByTeam[m.teamA];
       const sB = statsByTeam[m.teamB];
       if (sA && sB) {
@@ -1286,7 +1304,6 @@ function computeFinalRankings() {
     }
   });
 
-  // Append any remaining teams (e.g., odd team out in 5/7/9/11 team formats) in overall stats order
   overallStats.forEach((s) => addTeam(s.team));
 
   return placedTeams.map((t) => statsByTeam[t]);
@@ -1298,7 +1315,6 @@ function renderResultsView() {
 
   document.getElementById("resultsTournamentTitle").textContent = state.title || "PE TOURNAMENT";
 
-  // Build Podium (2nd | 1st | 3rd on desktop)
   const first = rankings[0];
   const second = rankings[1];
   const third = rankings[2];
@@ -1324,7 +1340,6 @@ function renderResultsView() {
     podiumCard(first, "🥇", "Champions", "border-gold-500 ring-2 ring-gold-500/30", "md:min-h-[240px]", "order-1 md:order-2") +
     podiumCard(third, "🥉", "3rd Place", "border-amber-700/80", "md:min-h-[185px]", "order-3 md:order-3");
 
-  // Compute Tournament Stats
   let totalGoals = 0;
   let matchesPlayed = 0;
   state.rounds.forEach((rnd) => {
@@ -1391,7 +1406,7 @@ function startTimerLoop() {
       const secsLeft = Math.max(0, Math.ceil((state.warmUpTargetMs - Date.now()) / 1000));
       state.warmUpLeftSec = secsLeft;
 
-      // 1-minute warning blast!
+      // 1-minute warning blast & court reveal!
       if (secsLeft <= 60 && secsLeft > 0 && !state.warmUpOneMinWarned) {
         state.warmUpOneMinWarned = true;
         playArenaBuzzer();
@@ -1602,7 +1617,6 @@ document.addEventListener("DOMContentLoaded", () => {
     state.inIntermission = false;
     state.inProgress = true;
 
-    // Check if Custom Start Time is in the future -> enter Warm-Up Countdown
     const customStartMs =
       state.timingMode === "finish" && state.startTimeMode === "custom"
         ? getCustomStartTimestampMs()
